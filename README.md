@@ -2,16 +2,6 @@
 
 **主題：台北捷運置物櫃線上預約系統**
 
-使用 React、Vite 與 React Router 打造的多頁面前端專案。
-
-## 專案路由架構
-- `/` → 首頁 / 地圖頁 (`HomePage`)
-- `/rent/:storeId` → 櫃位選擇與租借頁 (`RentPage`)
-- `/receipt` → 預約憑證/結帳頁 (`ReceiptPage`)
-- `/payment` → 付款頁面 (`PaymentPage`)
-- `/confirmed` → 預約成功確認頁 (`ConfirmationPage`)
-- `/simulation` → 開櫃模擬頁 (`SimulationPage`)
-
 **前端開發時程表**
 - [x] **1. 用戶端頁面切版** (2026/10/30~11/01)
   - [x] HomePage
