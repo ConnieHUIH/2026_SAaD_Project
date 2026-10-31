@@ -1,10 +1,13 @@
 .station-info {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
-.station-address {
+.station-address-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   color: var(--text-muted);
   font-size: 14px;
 }
@@ -13,6 +16,15 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  font-style: bold;
+}
+
+.station-row-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 14px;
 }
 
 .station-tag {
@@ -45,8 +57,14 @@
   margin-top: 4px;
   height: 40px;
   font-size: 16px;
+  background-color: #7da6c3;
 }
-
+.station-rent-btn:hover {
+  margin-top: 4px;
+  height: 40px;
+  font-size: 16px;
+  background-color:  #405d72;
+}
 .station-rent-btn:disabled {
   background-color: #6c757d;
   cursor: not-allowed;
