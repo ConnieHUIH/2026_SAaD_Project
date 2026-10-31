@@ -3,12 +3,25 @@ import { useNavigate } from 'react-router-dom'
 import ThemeToggle from '../components/ui/ThemeToggle'
 import StationModal from '../components/ui/homepage/StationModal'
 import { STORES } from '../data/stores'
-import { getAvailable, getStatus } from '../utils/lockers'
+import { getAvailable, getTotal, getStatus, getLargeAvailable, getSmallAvailable } from '../utils/lockers'
+import TopBar from '../components/ui/homepage/TopBar'
+import InstructionModal from '../components/ui/homepage/InstructionModal'
+import FilterBar from '../components/ui/homepage/FilterBar'
 
 export default function HomePage() {
   const navigate = useNavigate()
   const [selectedStore, setSelectedStore] = useState(null) // null = 還沒選站點
   const [modalStation, setModalStation] = useState(null) // null = 視窗關著
+  const [filter, setFilter] = useState('all')
+
+  const filteredStores = STORES.filter((store) => {
+    const large = getLargeAvailable(store) > 0
+    const small = getSmallAvailable(store) > 0
+    if (filter === 'large') return large
+    if (filter === 'small') return small
+    if (filter === 'both') return large && small
+    return true
+  })
 
   const selectedAvailable = selectedStore ? getAvailable(selectedStore) : 0
 
@@ -20,14 +33,13 @@ export default function HomePage() {
     // 點空白處 → 取消選取
     <div
       onClick={() => setSelectedStore(null)}
-      style={{ minHeight: '100vh', padding: '20px' }}
+      style={{ minHeight: '100vh', padding: '100px 20px 20px' }}
     >
       <div style={{ maxWidth: '900px', margin: '0 auto' }}>
         <ThemeToggle /> {/* 深色模式切換按鈕 */}
-        <header style={{ marginBottom: '20px' }}>
-          <h1 style={{ fontSize: '24px', marginBottom: '2px' }}>台北捷運置物櫃線上預約系統</h1>
-          <p style={{ color: 'var(--text-muted)' }}>選擇附近的站點，預約您的置物櫃</p>
-        </header>
+        <TopBar /> {/* 頂部導引列 */}
+        <FilterBar value={filter} onChange={setFilter} />
+        <InstructionModal /> {/* 標籤指示列 */}
 
         {/* 畫面主要區域：左側模擬地圖，右側店點列表 */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
@@ -58,7 +70,7 @@ export default function HomePage() {
                   boxShadow: '0 2px 6px var(--shadow)',
                   marginBottom: '20px'
                 }}>
-                  可用櫃位：<strong>{selectedAvailable}</strong> / {selectedStore.totalLockers}
+                  可用櫃位：<strong>{selectedAvailable}</strong> / {getTotal(selectedStore)}
                 </div>
               </>
             ) : (
@@ -73,7 +85,7 @@ export default function HomePage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <h3 style={{ margin: '0 0 5px 0', fontSize: '18px' }}>附近的站點</h3>
 
-            {STORES.map((store) => {
+            {filteredStores.map((store) => {
               const isSelected = selectedStore?.id === store.id
               const status = getStatus(store)
               return (
@@ -126,6 +138,14 @@ export default function HomePage() {
                   }}>                
                     {store.address}
                   </p>
+                  <p style={{
+                    margin: '0',
+                    fontSize: '13px',
+                    color: isSelected ? 'var(--text)' : 'var(--text-muted)', // 【選中樣式】線路顏色
+                    fontWeight: isSelected ? 600 : 400                        // 【選中樣式】線路粗細
+                  }}>                
+                    {store.line}
+                  </p>               
                 </div>
               )
             })}

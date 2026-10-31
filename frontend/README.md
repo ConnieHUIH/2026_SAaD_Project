@@ -19,33 +19,46 @@ App.css	跟 App 外層結構有關的樣式	整體版面容器、導覽列、頁
 
 **前端開發時程表**
 - [x] **1. 用戶端頁面基本切版** (2026/10/30~10/31)
-  - [x] HomePage
-  - [x] RentPage
-  - [x] ReceiptPage
-  - [x] PaymentPage
-  - [x] ConfirmationPage
-  - [x] SimulationPage
+  - [x] pages\HomePage 
+  - [x] pages\RentPage
+  - [x] pages\ReceiptPage
+  - [x] pages\PaymentPage
+  - [x] pages\ConfirmationPage
+  - [x] pages\SimulationPage
 - [ ] **2. 主頁面(地圖)頁面**（店點與點選互動）  (2026/10/31~11/02)
-  - [ ] 深色/淺色模式
+  - [ ] 深淺色模式 
+        components\ui\ThemeToggle
       - [x] 內容
-      - [ ] 設計（位置、大小、顏色、UI...）  
+      - [ ] 【初步】設計（位置、大小、顏色、UI...）  
   - [ ] 地圖區域
       - [x] 框出放哪
-      - [ ] 設計（位置、大小...）
-  - [ ] 站點資訊 Card
-      - [-] 四站卡片與顯示資訊
+      - [ ] 【初步】設計（位置、大小...）
+      - [ ] 站點的 dot
+  - [ ] 篩選標籤列 
+        components\ui\homepage\FilterBar
+      - [x] 內容
+      - [ ] 【初步】設計（位置、大小、顏色、UI...）      
+  - [ ] 站點資訊 Card 
+        components\ui\homepage\StationModal、components\ui\Modal、
+        data\stores、
+        utils\lockers
+      - [x] 四站卡片與顯示資訊
       - [x] 點選才跳出資訊資訊 
       - [x] 連動按鈕
-      - [ ] 設計（位置、大小、顏色、UI、變成點...）
-  - [ ] 標頭 Card (靜態)
-      - [ ] 內容
-      - [ ] 設計（位置、大小、顏色、UI...）
-  - [ ] 標籤說明 Card (靜態)
-      - [ ] 內容
-      - [ ] 設計（位置、大小、顏色、UI...）
-  - [ ] 使用者標籤 Card (初步)
+      - [ ] 【初步】設計（位置、大小、顏色、UI、變成點...）
+  - [ ] 標頭 Card (靜態) 
+        components\ui\homepage\WelcomeTitle、components\ui\homepage\TopBar
+      - [x] 內容
+      - [x] 【初步】設計（位置、大小、顏色、UI...）
+  - [ ] 標籤說明 Card (靜態) 
+        components\ui\homepage\InstructionModal
+      - [x] 內容
+      - [x] 【初步】設計（位置、大小、顏色、UI...）
+  - [ ] 使用者標籤 Card (初步) 
+        components\ui\homepage\UserProfile
+      - [x] Card
       - [ ] 登入/註冊 & 查看預約訂單 按鈕 (靜態)
-      - [ ] 設計（位置、大小、顏色、UI...）
+      - [ ] 【初步】設計（位置、大小、顏色、UI...）
 - [ ] **3. 租借流程**（櫃位點選邏輯與資料傳遞）(2026/11/03~11/06)
 - [ ] **4. 付款流程**（金流選項與狀態處理）(2026/11/07~11/10)
 - [ ] **5. 確認頁面與開櫃**（模擬硬體互動）(2026/11/11~11/14)
