@@ -1,8 +1,11 @@
 import { useParams, useNavigate } from 'react-router-dom'
+import { getStoreById } from '../data/stores'
+import {getAvailable, getStatus} from '../utils/lockers'
 
 export default function RentPage() {
   const { storeId } = useParams()
   const navigate = useNavigate()
+  const store = getStoreById(storeId)
 
   return (
     <div style={{ padding: '30px', maxWidth: '600px', margin: '0 auto' }}>

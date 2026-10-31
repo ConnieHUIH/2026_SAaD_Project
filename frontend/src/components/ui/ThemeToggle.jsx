@@ -6,7 +6,7 @@ function ThemeToggle() {
     localStorage.setItem('theme', next)
   }
 
-  return <button className="btn-secondary theme-toggle" onClick={toggleTheme}>深色/淺色模式</button>
+  return <button className="btn-secondary theme-toggle" onClick={toggleTheme}>深/淺色模式</button>
 }
 
 export default ThemeToggle
