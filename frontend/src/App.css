@@ -1,13 +1,61 @@
 button {
   cursor: pointer;
   border: none;
-  border-radius: 8px;
-  background-color: #007bff;
+  border-radius: var(--radius);
+  background-color: var(--primary);
   color: white;
   font-weight: bold;
   transition: background-color 0.2s;
 }
 
 button:hover {
-  background-color: #0056b3;
+  background-color: var(--primary-hover);
+}
+
+/* 次要按鈕:外框款,切換按鈕和其他輔助按鈕共用 */
+.btn-secondary {
+  background-color: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  height: 40px;
+  padding: 0 20px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.btn-secondary:hover {
+  background-color: var(--primary);
+  color: white;
+}
+
+
+/* 切換按鈕細節樣式 */
+.theme-toggle {
+  /* 位置 */
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 1000;
+  background-color: var(--card-bg);
+
+  /* 大小 */
+  height: 40px;
+  padding: 0 20px;
+
+  /* 字體 */
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+
+  /* 顏色 */
+  background-color: var(--card-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+
+.theme-toggle:hover {
+  background-color: var(--primary);
+  color: white;
 }

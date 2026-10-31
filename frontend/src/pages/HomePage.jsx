@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useNavigate } from 'react'
-import { useNavigate as useReactNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import ThemeToggle from '../components/ui/ThemeToggle'
 
 // 模擬的店鋪地圖資料
 const STORES = [
@@ -34,7 +34,7 @@ const STORES = [
 ]
 
 export default function HomePage() {
-  const navigate = useReactNavigate()
+  const navigate = useNavigate()
   const [selectedStore, setSelectedStore] = useState(STORES[0]) // 預設選中第一家店
 
   const handleGoToRent = (storeId) => {
@@ -43,18 +43,19 @@ export default function HomePage() {
 
   return (
     <div style={{ maxWidth: '900px', margin: '0 auto', padding: '20px' }}>
+      <ThemeToggle /> {/* 深色模式切換按鈕 */}
       <header style={{ marginBottom: '20px' }}>
         <h1 style={{ fontSize: '24px', marginBottom: '8px' }}>🗺️ 智慧置物櫃 - 尋找周邊櫃位</h1>
-        <p style={{ color: '#666' }}>選擇您附近的站點以查看可用置物櫃並預約。</p>
+        <p style={{ color: 'var(--text-muted)' }}>選擇您附近的站點以查看可用置物櫃並預約。</p>
       </header>
 
       {/* 畫面主要區域：左側模擬地圖，右側店點列表 */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-        
+
         {/* 模擬地圖顯示區 */}
         <div style={{
-          backgroundColor: '#e3f2fd',
-          border: '2px dashed #90caf9',
+          backgroundColor: 'var(--map-bg)',
+          border: '2px dashed var(--map-border)',
           borderRadius: '12px',
           padding: '20px',
           display: 'flex',
@@ -66,12 +67,12 @@ export default function HomePage() {
         }}>
           <div style={{ fontSize: '40px', marginBottom: '10px' }}>📍</div>
           <h3 style={{ margin: '0 0 10px 0' }}>{selectedStore.name}</h3>
-          <p style={{ color: '#555', fontSize: '14px', marginBottom: '15px' }}>{selectedStore.address}</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '15px' }}>{selectedStore.address}</p>
           <div style={{
-            backgroundColor: 'white',
+            backgroundColor: 'var(--badge-bg)',
             padding: '10px 16px',
             borderRadius: '20px',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
+            boxShadow: '0 2px 6px var(--shadow)',
             marginBottom: '20px'
           }}>
             可用櫃位：<strong>{selectedStore.availableLockers}</strong> / {selectedStore.totalLockers}
@@ -97,7 +98,7 @@ export default function HomePage() {
         {/* 店鋪清單選擇區 */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <h3 style={{ margin: '0 0 5px 0', fontSize: '18px' }}>附近的站點</h3>
-          
+
           {STORES.map((store) => {
             const isSelected = selectedStore.id === store.id
             return (
@@ -107,8 +108,8 @@ export default function HomePage() {
                 style={{
                   padding: '15px',
                   borderRadius: '10px',
-                  backgroundColor: isSelected ? '#ffffff' : '#f8f9fa',
-                  border: isSelected ? '2px solid #007bff' : '1px solid #dee2e6',
+                  backgroundColor: isSelected ? 'var(--card-bg)' : 'var(--bg)',
+                  border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border)',
                   cursor: 'pointer',
                   transition: 'all 0.2s ease',
                   boxShadow: isSelected ? '0 4px 10px rgba(0,123,255,0.15)' : 'none'
@@ -126,7 +127,7 @@ export default function HomePage() {
                     {store.status}
                   </span>
                 </div>
-                <p style={{ margin: '0', fontSize: '13px', color: '#666' }}>{store.address}</p>
+                <p style={{ margin: '0', fontSize: '13px', color: 'var(--text-muted)' }}>{store.address}</p>
               </div>
             )
           })}

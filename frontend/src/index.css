@@ -1,13 +1,46 @@
+/* 1. 主題變數:淺色(預設) */
+:root {
+  --bg: #f8f9fa;
+  --text: #333;
+  --card-bg: #ffffff;
+  --border: #dee2e6;
+  --primary: #007bff;
+  --primary-hover: #0056b3;
+  --radius: 8px;
+  --text-muted: #666;
+  --map-bg: #e3f2fd;
+  --map-border: #90caf9;
+  --badge-bg: #ffffff;
+  --shadow: rgba(0, 0, 0, 0.1);  
+}
+
+/* 2. 主題變數:深色 */
+[data-theme="dark"] {
+  --bg: #121212;
+  --text: #e9ecef;
+  --card-bg: #1e1e1e;
+  --border: #343a40;
+  --primary: #4dabf7;
+  --primary-hover: #74c0fc;
+  --text-muted: #adb5bd;
+  --map-bg: #1a2a3a;
+  --map-border: #3d6a99;
+  --badge-bg: #2a2a2a;
+  --shadow: rgba(0, 0, 0, 0.5);
+}
+
+/* 3. 全域重置 */
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
+/* 4. body 改用變數(取代原本寫死的色碼) */
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background-color: #f8f9fa;
-  color: #333;
+  background-color: var(--bg);
+  color: var(--text);
 }
 
 #root {
