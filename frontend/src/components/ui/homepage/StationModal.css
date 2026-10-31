@@ -1,0 +1,53 @@
+.station-info {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.station-address {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.station-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.station-tag {
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  color: white;
+}
+
+.station-bar {
+  height: 10px;
+  background-color: var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.station-bar-fill {
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.3s;
+}
+
+.station-percent {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.station-rent-btn {
+  margin-top: 4px;
+  height: 40px;
+  font-size: 16px;
+}
+
+.station-rent-btn:disabled {
+  background-color: #6c757d;
+  cursor: not-allowed;
+}
