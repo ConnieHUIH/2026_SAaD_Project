@@ -1,25 +1,3 @@
-/* 1. 全域重置：確保所有元件的寬高計算包含 padding 和 border，並清除預設 margin */
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-/* 2. 設定整體畫面的基本字型與背景色 */
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background-color: #f8f9fa;
-  color: #333;
-}
-
-/* 3. 讓根元件撐滿整個螢幕高度，方便做置中或滿版地圖排版 */
-#root {
-  width: 100vw;
-  height: 100vh;
-  overflow-x: hidden;
-}
-
-/* 4. 共用按鈕樣式（讓之後的按鈕好看一點） */
 button {
   cursor: pointer;
   border: none;
