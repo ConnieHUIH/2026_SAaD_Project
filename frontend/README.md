@@ -25,7 +25,7 @@ App.css	跟 App 外層結構有關的樣式	整體版面容器、導覽列、頁
   - [x] pages\PaymentPage
   - [x] pages\ConfirmationPage
   - [x] pages\SimulationPage
-- [ ] **2. 主頁面(地圖)頁面**（店點與點選互動）  (2026/10/31~11/02)
+- [ ] **2. 主頁面(地圖)頁面**（店點與點選互動）  (2026/10/31~11/06)
   - [ ] 深淺色模式 
         components\ui\ThemeToggle
       - [x] 內容
