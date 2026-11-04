@@ -1,0 +1,12 @@
+.map-area {
+  background-color: var(--map-bg);
+  border: 2px dashed var(--map-border);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 350px;
+  text-align: center;
+}

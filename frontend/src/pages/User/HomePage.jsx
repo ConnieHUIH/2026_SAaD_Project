@@ -1,19 +1,22 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import ThemeToggle from '../components/ui/ThemeToggle'
-import StationModal from '../components/ui/homepage/StationModal'
-import { STORES } from '../data/stores'
-import { getAvailable, getTotal, getStatus, getLargeAvailable, getSmallAvailable } from '../utils/lockers'
-import TopBar from '../components/ui/homepage/TopBar'
-import InstructionModal from '../components/ui/homepage/InstructionModal'
-import FilterBar from '../components/ui/homepage/FilterBar'
+import ThemeToggle from '../../components/ui/ThemeToggle'
+import StationModal from '../../components/ui/homepage/StationModal'
+import { STORES } from '../../data/stores'
+import { getAvailable, getTotal, getStatus, getLargeAvailable, getSmallAvailable } from '../../utils/lockers'
+import TopBar from '../../components/ui/homepage/TopBar'
+import InstructionModal from '../../components/ui/homepage/InstructionModal'
+import FilterBar from '../../components/ui/homepage/FilterBar'
+import MapArea from '../../components/ui/homepage/MapArea'
+import 'leaflet/dist/leaflet.css'
 
 export default function HomePage() {
-  const navigate = useNavigate()
   const [selectedStore, setSelectedStore] = useState(null) // null = 還沒選站點
   const [modalStation, setModalStation] = useState(null) // null = 視窗關著
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState('all') // 篩選條件: all / large / small / both
+  const navigate = useNavigate() // 用於程式導頁
 
+  // 根據 filter 過濾店鋪清單
   const filteredStores = STORES.filter((store) => {
     const large = getLargeAvailable(store) > 0
     const small = getSmallAvailable(store) > 0
@@ -23,8 +26,10 @@ export default function HomePage() {
     return true
   })
 
+  // 選中店鋪的剩餘櫃位數
   const selectedAvailable = selectedStore ? getAvailable(selectedStore) : 0
 
+  // 點「預約」按鈕 → 跳轉到租借頁
   const handleGoToRent = (storeId) => {
     navigate(`/rent/${storeId}`)
   }
@@ -35,53 +40,23 @@ export default function HomePage() {
       onClick={() => setSelectedStore(null)}
       style={{ minHeight: '100vh', padding: '100px 20px 20px' }}
     >
+    {/* 主要內容區塊 */}
       <div style={{ maxWidth: '900px', margin: '0 auto' }}>
         <ThemeToggle /> {/* 深色模式切換按鈕 */}
         <TopBar /> {/* 頂部導引列 */}
-        <FilterBar value={filter} onChange={setFilter} />
+        <FilterBar value={filter} onChange={setFilter} /> {/* 篩選列 */}
         <InstructionModal /> {/* 標籤指示列 */}
 
         {/* 畫面主要區域：左側模擬地圖，右側店點列表 */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
 
-          {/* 模擬地圖顯示區 */}
-          <div
-            onClick={(e) => e.stopPropagation()} // 點地圖區不要取消選取
-            style={{
-              backgroundColor: 'var(--map-bg)',
-              border: '2px dashed var(--map-border)',
-              borderRadius: '12px',
-              padding: '20px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-              alignItems: 'center',
-              minHeight: '350px',
-              textAlign: 'center'
-            }}
-          >
-            {selectedStore ? (
-              <>
-                <h3 style={{ margin: '0 0 10px 0' }}>{selectedStore.name}</h3>
-                <div style={{
-                  backgroundColor: 'var(--badge-bg)',
-                  padding: '10px 16px',
-                  borderRadius: '20px',
-                  boxShadow: '0 2px 6px var(--shadow)',
-                  marginBottom: '20px'
-                }}>
-                  可用櫃位：<strong>{selectedAvailable}</strong> / {getTotal(selectedStore)}
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{ fontSize: '40px', marginBottom: '10px' }}>🗺️</div>
-                <p style={{ color: 'var(--text-muted)' }}>站點地圖</p>
-              </>
-            )}
-          </div>
+          <MapArea
+            selectedStore={selectedStore}
+            available={selectedAvailable}
+            total={selectedStore ? getTotal(selectedStore) : 0}
+          />
 
-          {/* 店鋪清單選擇區 */}
+          {/* 店鋪清單選擇區==>把卡片改成設在Map上的dots*/}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <h3 style={{ margin: '0 0 5px 0', fontSize: '18px' }}>附近的站點</h3>
 
@@ -120,32 +95,7 @@ export default function HomePage() {
                     >
                       {store.name}
                     </strong>
-                    <span style={{
-                      fontSize: '12px',
-                      padding: '2px 8px',
-                      borderRadius: '12px',
-                      backgroundColor: status.color,
-                      color: 'white'
-                    }}>
-                      {status.text}
-                    </span>
-                  </div>
-                  <p style={{
-                    margin: '0',
-                    fontSize: '13px',
-                    color: isSelected ? 'var(--text)' : 'var(--text-muted)', // 【選中樣式】地址顏色
-                    fontWeight: isSelected ? 600 : 400                        // 【選中樣式】地址粗細
-                  }}>                
-                    {store.address}
-                  </p>
-                  <p style={{
-                    margin: '0',
-                    fontSize: '13px',
-                    color: isSelected ? 'var(--text)' : 'var(--text-muted)', // 【選中樣式】線路顏色
-                    fontWeight: isSelected ? 600 : 400                        // 【選中樣式】線路粗細
-                  }}>                
-                    {store.line}
-                  </p>               
+                  </div>          
                 </div>
               )
             })}

@@ -1,10 +1,10 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
-import HomePage from './pages/HomePage'
-import RentPage from './pages/RentPage'
-import ReceiptPage from './pages/ReceiptPage'
-import ConfirmationPage from './pages/ConfirmationPage'
-import PaymentPage from './pages/PaymentPage'
-import SimulationPage from './pages/SimulationPage'
+import HomePage from './pages/User/HomePage'
+import RentPage from './pages/User/RentPage'
+import ReceiptPage from './pages/User/ReceiptPage'
+import ConfirmationPage from './pages/User/ConfirmationPage'
+import PaymentPage from './pages/User/PaymentPage'
+import SimulationPage from './pages/User/SimulationPage'
 import './App.css'
 
 function App() {
