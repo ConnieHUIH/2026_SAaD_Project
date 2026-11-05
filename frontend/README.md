@@ -29,28 +29,31 @@ App.css	跟 App 外層結構有關的樣式	整體版面容器、導覽列、頁
   - [ ] 深淺色模式 
         components\ui\ThemeToggle
       - [x] 內容
-      - [ ] 【初步】設計（位置、大小、顏色、UI...）  
+      - [ ] 【初步】設計（位置、大小、顏色、UI...）=> 收進 UserProfile 內
   - [ ] 地圖區域
+        components\ui\MapArea.jsx、components\ui\MapArea.css
+        圖示：public\lockerMarker.jpg
+        捷運站線路座標：mrtLine.json
       - [x] 框出放哪
-      - [ ] 【初步】設計（位置、大小...）
-      - [ ] 站點的 dot
+      - [ ] 【初步】設計（位置、大小...）=> Map 放大至整個畫面 + Marker 一次點擊就跳視窗且不會重置頁面
+      - [x] 站點的 dot
   - [ ] 篩選標籤列 
         components\ui\homepage\FilterBar
       - [x] 內容
-      - [ ] 【初步】設計（位置、大小、顏色、UI...）      
+      - [x] 【初步】設計（位置、大小、顏色、UI...）      
   - [ ] 站點資訊 Card 
-        components\ui\homepage\StationModal、components\ui\Modal、
-        data\stores、
-        utils\lockers
+        components\ui\homepage\StationModal、components\ui\Modal.jsx、components\ui\Modal.css
+        data\stores.js、
+        utils\lockers.js
       - [x] 四站卡片與顯示資訊
       - [x] 點選才跳出資訊資訊 
       - [x] 連動按鈕
-      - [ ] 【初步】設計（位置、大小、顏色、UI、變成點...）
-  - [ ] 標頭 Card (靜態) 
+      - [ ] 【初步】設計（位置、大小、顏色、UI、變成點...）==> 連動 MapArea 動作調整、要變成一個個有顏色的 dot
+  - [x] 標頭 Card (靜態) 
         components\ui\homepage\WelcomeTitle、components\ui\homepage\TopBar
       - [x] 內容
       - [x] 【初步】設計（位置、大小、顏色、UI...）
-  - [ ] 標籤說明 Card (靜態) 
+  - [x] 標籤說明 Card (靜態) 
         components\ui\homepage\InstructionModal
       - [x] 內容
       - [x] 【初步】設計（位置、大小、顏色、UI...）
@@ -59,7 +62,17 @@ App.css	跟 App 外層結構有關的樣式	整體版面容器、導覽列、頁
       - [x] Card
       - [ ] 登入/註冊 & 查看預約訂單 按鈕 (靜態)
       - [ ] 【初步】設計（位置、大小、顏色、UI...）
-- [ ] **3. 租借流程**（櫃位點選邏輯與資料傳遞）(2026/11/03~11/06)
+- [ ] **3. 租借流程**（櫃位點選邏輯與資料傳遞）(2026/11/06~11/08)
+  - [ ] 右上 UserProfile(用以確認 Login 狀態)
+  - [ ] 標頭
+        名稱連動選擇的站點名字
+        回前頁
+  - [ ] 右側-上 站點資訊區(含圖片)
+        要個別存資訊 & 圖片
+  - [ ] 左側 櫃位選擇區(含尺寸指示)
+        要連動資料(比對 station.js & locker.js 看哪些可選 ==> 後端)
+  - [ ] 右側-中下 時段選擇與明細區
+        計價公式 & 時段/金額都要記錄
 - [ ] **4. 付款流程**（金流選項與狀態處理）(2026/11/07~11/10)
 - [ ] **5. 確認頁面與開櫃**（模擬硬體互動）(2026/11/11~11/14)
 - [ ] **6. 地圖頁面的用戶資訊與查看訂單頁** (2026/11/15~11/18)

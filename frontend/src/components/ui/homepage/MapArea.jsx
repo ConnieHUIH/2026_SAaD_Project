@@ -1,7 +1,9 @@
 import './MapArea.css'
-import { MapContainer, TileLayer, Marker, Popup, ZoomControl } from 'react-leaflet'
+import { MapContainer, TileLayer, GeoJSON, Marker, ZoomControl } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
+import mrtLine from '/mrtLine.json'
+import StationModal from './StationModal'
 
   // 設定自訂圖示
   const makeIcon = (size) => new L.Icon({
@@ -13,7 +15,33 @@ import L from 'leaflet'
   const normalIcon = makeIcon(30) // 一般圖示 dot
   const selectedIcon = makeIcon(42) // 選中圖示
 
-export default function MapArea({ stores, selectedStore, onSelect, getInfo }) {
+  // 設定捷運線樣式
+  const LINE_COLORS = {
+    '淡水線' : "#E3002C",
+    '蘆洲線' : "#F8B61C",
+    '板橋線' : "#0070BD",
+    '中和線' : "#F8B61C",
+    '新店線' : "#008659",
+    '碧潭支線' : "#CEDC00",
+    '新莊線' : "#F8B61C",
+    '木柵線' : "#C48C31",
+    '南港線' : "#0070BD",
+    '信義線' : "#E3002C",
+    '松山線' : "#008659",
+    '小南門線' : "#008659",
+    '內湖線' : "#C48C31",
+    '環狀線' : "#FFDB00",
+    '信義線東延段' : "#C48C31",
+  }
+  const geojsonMarker = (feature) => {
+    return {
+      color: LINE_COLORS[feature.properties.RouteName] || '#888',
+      weight: 5,
+      opacity:0.85
+    };
+  };
+
+export default function MapArea({ stores, selectedStore, onSelect, onOpenModal}) {
   // 設定中心點座標
   const center = selectedStore ? [selectedStore.lat, selectedStore.lng] : [25.06265068, 121.54049683] // 預設中心
 
@@ -27,27 +55,36 @@ export default function MapArea({ stores, selectedStore, onSelect, getInfo }) {
       zoomControl={false}
       style={{ height: '100%', width: '100%' }}
     >
+
+        {/* OpenStreetMap底圖 */}
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         />
+        {/* Map控制Zoom畫面大小的+-功能列(位置) */}
         <ZoomControl position="bottomright" />
 
-        {/* 所有站點一直顯示,點擊才選取 */}
+        {/* 渲染捷運線*/}
+        <GeoJSON
+          data = {mrtLine}
+          style = {geojsonMarker}
+        />
+
+        {/* 選取站點連動 & 跳出 StationModal 詳細視窗*/}
         {stores.map((store) => {
           const isSelected = selectedStore?.id === store.id
-          const info = getInfo(store)
           return (
             <Marker
               key={store.id}
               position={[store.lat, store.lng]}
               icon={isSelected ? selectedIcon : normalIcon}
-              eventHandlers={{ click: () => onSelect(store) }}
+              eventHandlers={{ click: () => {
+                if (selectedStore ?.id === store.id) onOpenModal(store)
+                else onSelect(store)
+              }  
+              }}
             >
-              <Popup>
-                <h3>{store.name}</h3>
-                <p>可用櫃位:{info.available} / {info.total}</p>
-              </Popup>
+
             </Marker>
           )
         })}

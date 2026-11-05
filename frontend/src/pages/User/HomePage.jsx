@@ -46,20 +46,19 @@ export default function HomePage() {
         <FilterBar value={filter} onChange={setFilter} /> {/* 篩選列 */}
         <InstructionModal /> {/* 標籤指示列 */}
 
-        {/* 畫面主要區域：左側模擬地圖，右側店點列表 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '2.5fr 1fr', gap: '20px' }}>
-
+        {/* 主要功能區域 */}
+        <div style={{ display: 'grid', gridTemplateColumns: '3fr 1fr', gap: '20px' }}>
+        
+        {/* 地圖 */}
           <MapArea
             stores={filteredStores}
             selectedStore={selectedStore}
             onSelect={setSelectedStore}
-            getInfo={(store) => ({ available: getAvailable(store), total: getTotal(store) })}
+            onOpenModal={setModalStation}
           />
 
-          {/* 店鋪清單選擇區==>把卡片改成設在Map上的dots*/}
+        {/* 站點選擇區*/}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <h3 style={{ margin: '0 0 5px 0', fontSize: '18px' }}>站點一覽</h3>
-
             {filteredStores.map((store) => {
               const isSelected = selectedStore?.id === store.id
               const status = getStatus(store)
@@ -86,7 +85,6 @@ export default function HomePage() {
                         fontSize: isSelected ? '18px' : '16px',           // 【選中樣式】站名字級
                         color: isSelected ? 'var(--primary)' : 'var(--text)', // 【選中樣式】站名顏色
                         cursor: 'pointer',
-                        textDecoration: 'underline'
                       }}
                       onClick={(e) => {
                         e.stopPropagation() // 避免同時觸發整張卡片的「選取」
