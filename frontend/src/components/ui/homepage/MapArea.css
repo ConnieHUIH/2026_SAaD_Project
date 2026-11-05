@@ -1,7 +1,7 @@
 .map-area {
   border: 2px dashed var(--map-border);
   border-radius: 12px;
-  height: 600px;
+  height: 450px;
   width: 100%;
   overflow: hidden;
   padding: 0;
