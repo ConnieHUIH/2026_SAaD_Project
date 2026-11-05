@@ -1,5 +1,5 @@
 import './MapArea.css'
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, ZoomControl } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 
@@ -15,7 +15,7 @@ import L from 'leaflet'
 
 export default function MapArea({ stores, selectedStore, onSelect, getInfo }) {
   // 設定中心點座標
-  const center = selectedStore ? [selectedStore.lat, selectedStore.lng] : [25.04006, 121.53826] // 預設中心為台灣當代文化實驗室
+  const center = selectedStore ? [selectedStore.lat, selectedStore.lng] : [25.06265068, 121.54049683] // 預設中心
 
   return (
     <div className="map-area" onClick={(e) => e.stopPropagation()}>
@@ -24,12 +24,14 @@ export default function MapArea({ stores, selectedStore, onSelect, getInfo }) {
       key={selectedStore? selectedStore.id : 'default'}
       center={center} 
       zoom={13} 
+      zoomControl={false}
       style={{ height: '100%', width: '100%' }}
     >
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         />
+        <ZoomControl position="bottomright" />
 
         {/* 所有站點一直顯示,點擊才選取 */}
         {stores.map((store) => {
