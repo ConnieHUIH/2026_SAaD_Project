@@ -1,26 +1,55 @@
 import './MapArea.css'
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
+import L from 'leaflet'
 
-export default function MapArea({ selectedStore, available, total }) {
+  // 設定自訂圖示
+  const makeIcon = (size) => new L.Icon({
+    iconUrl: '/lockerMarker.jpg', // 替換為你想要的圖示
+    iconSize: [size, size], // 圖示大小
+    iconAnchor: [size / 2, size], // 圖示錨點
+    popupAnchor: [0, -size] // 彈出視窗錨點
+  });
+  const normalIcon = makeIcon(30) // 一般圖示 dot
+  const selectedIcon = makeIcon(42) // 選中圖示
+
+export default function MapArea({ stores, selectedStore, onSelect, getInfo }) {
+  // 設定中心點座標
+  const center = selectedStore ? [selectedStore.lat, selectedStore.lng] : [25.04006, 121.53826] // 預設中心為台灣當代文化實驗室
+
   return (
     <div className="map-area" onClick={(e) => e.stopPropagation()}>
-      {selectedStore ? (
-        <>
-          <h3 style={{ margin: '0 0 10px 0' }}>{selectedStore.name}</h3>
-          <div style={{
-            backgroundColor: 'var(--badge-bg)',
-            padding: '10px 16px',
-            borderRadius: '20px',
-            boxShadow: '0 2px 6px var(--shadow)'
-          }}>
-            可用櫃位：<strong>{available}</strong> / {total}
-          </div>
-        </>
-      ) : (
-        <>
-          <div style={{ fontSize: '40px', marginBottom: '10px' }}>🗺️</div>
-          <p style={{ color: 'var(--text-muted)' }}>站點地圖</p>
-        </>
-      )}
+      {/* key 改變時地圖會重建,才會移到新選的站點 */}      
+    <MapContainer 
+      key={selectedStore? selectedStore.id : 'default'}
+      center={center} 
+      zoom={13} 
+      style={{ height: '100%', width: '100%' }}
+    >
+        <TileLayer
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        />
+
+        {/* 所有站點一直顯示,點擊才選取 */}
+        {stores.map((store) => {
+          const isSelected = selectedStore?.id === store.id
+          const info = getInfo(store)
+          return (
+            <Marker
+              key={store.id}
+              position={[store.lat, store.lng]}
+              icon={isSelected ? selectedIcon : normalIcon}
+              eventHandlers={{ click: () => onSelect(store) }}
+            >
+              <Popup>
+                <h3>{store.name}</h3>
+                <p>可用櫃位:{info.available} / {info.total}</p>
+              </Popup>
+            </Marker>
+          )
+        })}
+      </MapContainer>
     </div>
   )
 }

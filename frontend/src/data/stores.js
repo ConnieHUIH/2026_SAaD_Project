@@ -8,7 +8,9 @@ export const STORES = [
     zones: [
       { name: '1 區', large: { total: 70, used: 16 }, small: { total: 42, used: 21 } },
       { name: '2 區', large: { total: 8, used: 3 },   small: { total: 20, used: 13 } }
-    ]
+    ],
+    lat: 25.04778,
+    lng: 121.51722,
   },
   {
     id: 'store-songshan-airport',
@@ -17,7 +19,9 @@ export const STORES = [
     line: 'BR 文湖線',
     zones: [
       { name: '主區', large: { total: 2, used: 2 }, small: { total: 8, used: 4 } }
-    ]
+    ],
+    lat: 25.069722,
+    lng: 121.5525,
   },
   {
     id: 'store-taipei-arena',
@@ -26,7 +30,9 @@ export const STORES = [
     line: 'G 松山新店線',
     zones: [
       { name: '主區', large: { total: 6, used: 0 }, small: { total: 20, used: 1 } }
-    ]
+    ],
+    lat: 25.051685,
+    lng: 121.551499,
   },
   {
     id: 'store-memorial-hall',
@@ -35,7 +41,9 @@ export const STORES = [
     line: 'BL 板南線',
     zones: [
       { name: '主區', large: { total: 12, used: 6 }, small: { total: 40, used: 16 } }
-    ]
+    ],
+    lat: 25.045556,
+    lng: 121.559722,
   }
 ]
 

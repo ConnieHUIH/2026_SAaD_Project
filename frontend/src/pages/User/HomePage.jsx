@@ -8,7 +8,6 @@ import TopBar from '../../components/ui/homepage/TopBar'
 import InstructionModal from '../../components/ui/homepage/InstructionModal'
 import FilterBar from '../../components/ui/homepage/FilterBar'
 import MapArea from '../../components/ui/homepage/MapArea'
-import 'leaflet/dist/leaflet.css'
 
 export default function HomePage() {
   const [selectedStore, setSelectedStore] = useState(null) // null = 還沒選站點
@@ -48,17 +47,18 @@ export default function HomePage() {
         <InstructionModal /> {/* 標籤指示列 */}
 
         {/* 畫面主要區域：左側模擬地圖，右側店點列表 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '2.5fr 1fr', gap: '20px' }}>
 
           <MapArea
+            stores={filteredStores}
             selectedStore={selectedStore}
-            available={selectedAvailable}
-            total={selectedStore ? getTotal(selectedStore) : 0}
+            onSelect={setSelectedStore}
+            getInfo={(store) => ({ available: getAvailable(store), total: getTotal(store) })}
           />
 
           {/* 店鋪清單選擇區==>把卡片改成設在Map上的dots*/}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <h3 style={{ margin: '0 0 5px 0', fontSize: '18px' }}>附近的站點</h3>
+            <h3 style={{ margin: '0 0 5px 0', fontSize: '18px' }}>站點一覽</h3>
 
             {filteredStores.map((store) => {
               const isSelected = selectedStore?.id === store.id
