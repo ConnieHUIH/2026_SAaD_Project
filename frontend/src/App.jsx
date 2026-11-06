@@ -6,6 +6,7 @@ import ConfirmationPage from './pages/User/ConfirmationPage'
 import PaymentPage from './pages/User/PaymentPage'
 import SimulationPage from './pages/User/SimulationPage'
 import './App.css'
+import AuthPage from './pages/User/AuthPage';
 
 function App() {
   return (
@@ -18,7 +19,9 @@ function App() {
         <Route path="/confirmed" element={<ConfirmationPage />} />
         <Route path="/payment" element={<PaymentPage />} />
         <Route path="/simulation" element={<SimulationPage />} />
-      </Routes>
+        <Route path="/login" element={<AuthPage mode="login" />} />
+        <Route path="/register" element={<AuthPage mode="register" />} />
+</Routes>
     </BrowserRouter>
   )
 }
