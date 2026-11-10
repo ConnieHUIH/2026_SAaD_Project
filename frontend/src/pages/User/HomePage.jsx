@@ -90,17 +90,17 @@ export default function HomePage() {
                     padding: '15px',
                     borderRadius: '10px',
                     backgroundColor: isSelected ? 'var(--card-bg)' : 'var(--bg)',
-                    border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border)',
+                    border: isSelected ? '2px solid #7da6c3' : '1px solid var(--border)',
                     cursor: 'pointer',
                     transition: 'all 0.2s ease',
-                    boxShadow: isSelected ? '0 4px 10px rgba(0,123,255,0.15)' : 'none'
+                    boxShadow: '0 2px 6px #7da6c3'
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px'}}>
                     <strong
                       style={{
                         fontSize: isSelected ? '18px' : '16px',           // 【選中樣式】站名字級
-                        color: isSelected ? 'var(--primary)' : 'var(--text)', // 【選中樣式】站名顏色
+                        color: isSelected ? '#7da6c3' : 'var(--text)', // 【選中樣式】站名顏色
                         cursor: 'pointer',
                       }}
                       onClick={(e) => {
