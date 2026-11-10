@@ -3,11 +3,7 @@ export default function FilterBar({ value, onChange }) {
     <div
       onClick={(e) => e.stopPropagation()} // 點篩選器不要取消選取站點
       style={{
-        position: 'fixed',
-        top: '130px',
-        left: '15px',
-        zIndex: 900,
-        width: '220px',
+        width: '100%',
         boxSizing: 'border-box',
         backgroundColor: 'var(--card-bg)',
         border: '1px solid var(--border)',

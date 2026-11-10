@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import ThemeToggle from '../../components/ui/ThemeToggle'
 import StationModal from '../../components/ui/homepage/StationModal'
 import { STORES } from '../../data/stores'
 import { getAvailable, getTotal, getStatus, getLargeAvailable, getSmallAvailable } from '../../utils/lockers'
@@ -8,6 +7,7 @@ import TopBar from '../../components/ui/homepage/TopBar'
 import InstructionModal from '../../components/ui/homepage/InstructionModal'
 import FilterBar from '../../components/ui/homepage/FilterBar'
 import MapArea from '../../components/ui/homepage/MapArea'
+import './HomePage.css'
 
 export default function HomePage() {
   const [selectedStore, setSelectedStore] = useState(null) // null = 還沒選站點
@@ -52,82 +52,103 @@ export default function HomePage() {
 
   return (
     // 點空白處 → 取消選取
-    <div
-      onClick={() => setSelectedStore(null)}
-      style={{ minHeight: '100vh', padding: '100px 20px 20px' }}
-    >
-    {/* 主要內容區塊 */}
-      <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-        <ThemeToggle /> {/* 深色模式切換按鈕 */}
-        <TopBar /> {/* 頂部導引列 */}
-        <FilterBar value={filter} onChange={setFilter} /> {/* 篩選列 */}
-        <InstructionModal /> {/* 標籤指示列 */}
+    <div className="home-page" onClick={() => setSelectedStore(null)}>
+      <TopBar /> {/* 頂部:標題、深淺色切換、使用者 */}
 
-        {/* 主要功能區域 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '3fr 1fr', gap: '20px' }}>
-        
+      {/* 三欄:左側篩選與圖例 / 中間地圖 / 右側站點列表 */}
+      <main className="home-main">
+        <aside className="home-sidebar">
+          <FilterBar value={filter} onChange={setFilter} /> {/* 篩選列 */}
+          <InstructionModal /> {/* 圖例 */}
+        </aside>
+
         {/* 地圖 */}
+        <section className="home-map">
           <MapArea
             stores={filteredStores}
             selectedStore={selectedStore}
             onSelect={setSelectedStore}
             onOpenModal={setModalStation}
           />
+        </section>
 
-        {/* 站點選擇區*/}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {/* 站點選擇區 */}
+        <aside className="home-stations">
+          <div className="home-stations-header">
+            <strong>選擇站點</strong>
+            <span>共 {filteredStores.length} 站</span>
+          </div>
+
+          <div className="home-stations-list">
+            {filteredStores.length === 0 && (
+              <p className="home-stations-empty">沒有符合篩選條件的站點</p>
+            )}
+
             {filteredStores.map((store) => {
               const isSelected = selectedStore?.id === store.id
               const status = getStatus(store)
+              const available = getAvailable(store)
+              const total = getTotal(store)
+              const percent = total ? Math.round((available / total) * 100) : 0
               return (
                 <div
                   key={store.id}
+                  className={`station-card${isSelected ? ' is-selected' : ''}`}
+                  style={{ '--status-color': status.color }}
                   onClick={(e) => {
                     e.stopPropagation() // 點卡片不要觸發「點空白取消」
                     setSelectedStore(store)
                   }}
-                  style={{
-                    padding: '15px',
-                    borderRadius: '10px',
-                    backgroundColor: isSelected ? 'var(--card-bg)' : 'var(--bg)',
-                    border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border)',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    boxShadow: isSelected ? '0 4px 10px rgba(0,123,255,0.15)' : 'none'
-                  }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <div className="station-card-top">
                     <strong
-                      style={{
-                        fontSize: isSelected ? '18px' : '16px',           // 【選中樣式】站名字級
-                        color: isSelected ? 'var(--primary)' : 'var(--text)', // 【選中樣式】站名顏色
-                        cursor: 'pointer',
-                      }}
+                      className="station-card-name"
                       onClick={(e) => {
-                        e.stopPropagation() // 避免同時觸發整張卡片的「選取」
+                        e.stopPropagation() // 點站名直接開詳細視窗
                         setModalStation(store)
                       }}
                     >
                       {store.name}
                     </strong>
-                  </div>          
+                    <span className="station-card-tag">{status.text}</span>
+                  </div>
+                  <p className="station-card-line">{store.line}</p>
+
+                  <div className="station-card-bottom">
+                    <span>可用 <b>{available}</b> / {total}</span>
+                    <span>大 {getLargeAvailable(store)}・小 {getSmallAvailable(store)}</span>
+                  </div>
+                  <div className="station-card-bar">
+                    <div style={{ width: `${percent}%` }} />
+                  </div>
+
+                  {/* 選中的站點才顯示按鈕 */}
+                  {isSelected && (
+                    <button
+                      className="station-card-btn"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setModalStation(store)
+                      }}
+                    >
+                      查看詳情・預約
+                    </button>
+                  )}
                 </div>
               )
             })}
           </div>
+        </aside>
+      </main>
 
-        </div>
-
-        {/* 車站資訊視窗：點車站名稱才會出現,預約按鈕在裡面 */}
-        {modalStation && (
-          <StationModal
-            station={modalStation}
-            onClose={() => setModalStation(null)}
-            onRent={() => handleGoToRent(modalStation.id)}
-          />
-        )}
-        
-      </div>
+      {/* 車站資訊視窗:點車站名稱才會出現,預約按鈕在裡面 */}
+      {modalStation && (
+        <StationModal
+          station={modalStation}
+          onClose={() => setModalStation(null)}
+          onRent={() => handleGoToRent(modalStation.id)}
+        />
+      )}
     </div>
   )
 }
