@@ -1,0 +1,93 @@
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
+
+export default function UserProfile() {
+  const [open, setOpen] = useState(false)
+  const navigate = useNavigate()
+  const wrapperRef = useRef(null)
+
+  const items = [
+    { label: '個人檔案', action: () => navigate('/profile') },
+    { label: '預約查看', action: () => navigate('/orders') },
+    { label: '登入 / 登出', action: () => navigate('/login') }
+  ]
+
+  // 點到元件外面(空白處)就關閉選單
+  useEffect(() => {
+    if (!open) return
+    const handleClickOutside = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [open])
+
+  return (
+    <div
+      ref={wrapperRef}
+      onClick={(e) => e.stopPropagation()} // 點這裡不要觸發「點空白取消選取」
+      style={{ position: 'relative', display: 'inline-block' }}
+    >
+      <button
+        onClick={() => setOpen(!open)}
+        aria-label="使用者"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: '70px',
+          height: '70px',
+          boxSizing: 'border-box',
+          backgroundColor: 'var(--card-bg)',
+          color: '#7da6c3',
+          border: '1px solid var(--border)',
+          borderRadius: '12px',
+          boxShadow: '0 2px 6px #7da6c3',
+          cursor: 'pointer',
+          padding: 0
+        }}
+      >
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" strokeWidth="1.6"
+             strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" />
+        </svg>
+      </button>
+
+      {open && (
+        <div style={{
+          position: 'absolute',
+          top: '78px',
+          left: 0,
+          width: '160px',
+          backgroundColor: 'var(--card-bg)',
+          border: '1px solid var(--border)',
+          borderRadius: '12px',
+          boxShadow: '0 4px 12px #7da6c3',
+          padding: '6px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '4px',
+          zIndex: 1000
+        }}>
+          {items.map((item) => (
+            <button
+              key={item.label}
+              className="btn-secondary"
+              style={{ width: '100%', borderRadius: '8px', height: '36px' }}
+              onClick={() => {
+                setOpen(false)
+                item.action()
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,5 +1,5 @@
 import WelcomeTitle from './WelcomeTitle'
-import UserProfile from './UserProfile'
+import UserProfile from '../UserProfile'
 
 export default function TopBar() {
   return (
