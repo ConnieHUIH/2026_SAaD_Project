@@ -74,26 +74,15 @@
   padding: 24px 0;
 }
 
-/* 站點卡片:左邊色條、標籤、比例條都用該站狀態色(--status-color) */
+/* 站點卡片:標籤、比例條都用該站狀態色(--status-color) */
 .station-card {
   position: relative;
-  padding: 12px 14px 12px 18px;
+  padding: 12px 14px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background-color: var(--bg);
   cursor: pointer;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
-}
-
-.station-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 10px;
-  bottom: 10px;
-  width: 4px;
-  border-radius: 0 4px 4px 0;
-  background-color: var(--status-color);
 }
 
 .station-card:hover {
