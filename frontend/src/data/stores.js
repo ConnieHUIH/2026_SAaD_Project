@@ -6,8 +6,8 @@ export const STORES = [
     address: '臺北市中正區黎明里忠孝西路1段49號',
     line: 'BL 板南線 / R 淡水信義線',
     zones: [
-      { name: '1 區', large: { total: 70, used: 16 }, small: { total: 42, used: 21 } },
-      { name: '2 區', large: { total: 8, used: 3 },   small: { total: 20, used: 13 } }
+      { name: '1 區: M3出口往臺鐵無障礙坡道旁', large: { total: 70, used: 16 }, small: { total: 42, used: 21 } },
+      { name: '2 區: 捷運高鐵連通處', large: { total: 8, used: 3 },   small: { total: 20, used: 13 } }
     ],
     lat: 25.04778,
     lng: 121.51722,

@@ -1,6 +1,5 @@
 import WelcomeTitle from './WelcomeTitle'
-import UserProfile from './UserProfile'
-import ThemeToggle from '../ThemeToggle'
+import UserProfile from '../UserProfile'
 
 export default function TopBar() {
   return (

@@ -1,0 +1,61 @@
+.locker-section { margin-bottom: 20px; }
+
+.locker-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  text-align: left;
+}
+
+.locker-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 格子:用 button 但覆蓋全域按鈕樣式 */
+.locker-cell {
+  width: 32px;
+  background-color: var(--card-bg);
+  border: 2px solid var(--primary);
+  border-radius: 4px;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.locker-cell-large { height: 52px; }
+.locker-cell-small { height: 30px; }
+
+.locker-cell:hover:not(.taken):not(.selected) {
+  background-color: var(--map-bg);
+}
+
+.locker-cell.taken {
+  background-color: var(--border);
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+
+.locker-cell.selected {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+.locker-legend {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 8px;
+}
+.locker-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.locker-dot.free { border: 2px solid var(--primary); }
+.locker-dot.taken { background: var(--border); }
+.locker-dot.selected { background: var(--primary); }
