@@ -1,0 +1,219 @@
+/* =============================================================
+   首頁版面:上方標題列 + 三欄(左:篩選與圖例/中:地圖/右:站點列表)
+   ============================================================= */
+.home-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100vh;
+  padding: 16px 20px 20px;
+}
+
+.home-main {
+  flex: 1;
+  min-height: 0;                 /* 讓地圖可以撐滿剩下的高度 */
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 300px;
+  gap: 16px;
+}
+
+/* 左欄:篩選、圖例 */
+.home-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 中間:地圖 */
+.home-map {
+  min-height: 0;
+}
+
+/* 右欄:站點列表 */
+.home-stations {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 2px 6px #7da6c3;
+  padding: 14px;
+}
+
+.home-stations-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 10px;
+}
+
+.home-stations-header strong {
+  font-size: 16px;
+  color: #7da6c3;
+}
+
+.home-stations-header span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.home-stations-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px;
+}
+
+.home-stations-empty {
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: center;
+  padding: 24px 0;
+}
+
+/* 站點卡片:左邊色條、標籤、比例條都用該站狀態色(--status-color) */
+.station-card {
+  position: relative;
+  padding: 12px 14px 12px 18px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.station-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background-color: var(--status-color);
+}
+
+.station-card:hover {
+  border-color: #7da6c3;
+  transform: translateY(-1px);
+}
+
+.station-card.is-selected {
+  background-color: var(--card-bg);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary), 0 4px 10px rgba(0, 123, 255, 0.15);
+}
+
+.station-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.station-card-name {
+  font-size: 16px;
+  color: var(--text);
+}
+
+.station-card-name:hover {
+  text-decoration: underline;
+}
+
+.station-card.is-selected .station-card-name {
+  color: var(--primary);
+}
+
+.station-card-tag {
+  flex-shrink: 0;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  color: white;
+  background-color: var(--status-color);
+}
+
+.station-card-line {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.station-card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.station-card-bottom b {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.station-card-bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background-color: var(--border);
+}
+
+.station-card-bar > div {
+  height: 100%;
+  border-radius: 3px;
+  background-color: var(--status-color);
+  transition: width 0.3s;
+}
+
+.station-card-btn {
+  width: 100%;
+  height: 34px;
+  margin-top: 10px;
+  font-size: 14px;
+  background-color: #7da6c3;
+}
+
+.station-card-btn:hover {
+  background-color: #405d72;
+}
+
+/* 深淺色切換按鈕放進標題列(蓋掉 App.css 的 fixed 定位,只影響首頁) */
+.home-page .theme-toggle {
+  position: static;
+}
+
+/* 螢幕較窄(平板、手機):改成上下排 */
+@media (max-width: 1100px) {
+  .home-page {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .home-main {
+    grid-template-columns: 1fr;
+  }
+
+  .home-sidebar {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .home-sidebar > * {
+    flex: 1 1 220px;
+  }
+
+  .home-map {
+    height: 60vh;
+    min-height: 380px;
+  }
+
+  .home-stations-list {
+    overflow: visible;
+  }
+}

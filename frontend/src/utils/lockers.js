@@ -30,7 +30,7 @@ export function getAvailable(store) {
 }
 
 // 依「剩餘 / 總數」判斷等級:level 越大越嚴重
-const LEVELS = [
+export const LEVELS = [
   { level: 0, text: '空位充裕', color: '#28a745' },
   { level: 1, text: '櫃位稍滿', color: '#ffc107' },
   { level: 2, text: '即將滿櫃', color: '#ea7c1c' },
