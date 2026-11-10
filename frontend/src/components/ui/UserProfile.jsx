@@ -61,7 +61,7 @@ export default function UserProfile() {
         <div style={{
           position: 'absolute',
           top: '78px',
-          left: 0,
+          right: 0,
           width: '160px',
           backgroundColor: 'var(--card-bg)',
           border: '1px solid var(--border)',
