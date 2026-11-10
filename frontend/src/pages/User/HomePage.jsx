@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ThemeToggle from '../../components/ui/ThemeToggle'
 import StationModal from '../../components/ui/homepage/StationModal'
@@ -14,9 +14,26 @@ export default function HomePage() {
   const [modalStation, setModalStation] = useState(null) // null = 視窗關著
   const [filter, setFilter] = useState('all') // 篩選條件: all / large / small / both
   const navigate = useNavigate() // 用於程式導頁
+  const [stores, setStores] = useState(STORES) // 站點資料:先用 stores.js,後端有回應就換成後端資料
+
+  // 從後端抓站點資料;後端沒開時沿用 data/stores.js 的資料
+  useEffect(() => {
+    fetch('/api/stations')
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.json()
+      })
+      .then((data) => {
+        setStores(data)
+        console.info('[HomePage] 站點資料來自後端 API')
+      })
+      .catch((err) => {
+        console.warn('[HomePage] 連不到後端,改用 data/stores.js 的資料:', err.message)
+      })
+  }, [])
 
   // 根據 filter 過濾店鋪清單
-  const filteredStores = STORES.filter((store) => {
+  const filteredStores = stores.filter((store) => {
     const large = getLargeAvailable(store) > 0
     const small = getSmallAvailable(store) > 0
     if (filter === 'large') return large
