@@ -4,7 +4,8 @@ export default function BookingPanel({ top, selectedLocker, onConfirm }) {
       {selectedLocker ? (
         <p>已選:{selectedLocker.zone}・{selectedLocker.size === 'large' ? '大' : '小'}型櫃<br />{selectedLocker.id}</p>
       ) : (
-        <p>請先選擇櫃位</p>
+        <p>⬅
+        請先選擇櫃位</p>
       )}
       <button disabled={!selectedLocker} style={{ height: '40px', fontSize: '16px' }} onClick={onConfirm}>
         確認預訂
