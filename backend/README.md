@@ -51,8 +51,10 @@ python init_db.py
 
 | 檔案 | 用途 |
 |---|---|
-| `main.py` | API 程式（啟動入口） |
-| `rules.py` | 業務規則：計費、24 小時上限、服務時間檢查 |
+| `main.py` | API 程式（啟動入口）：站點、計價、付款方式 |
+| `reservations.py` | 預約流程 API：建立訂單、付款、開櫃、取消 |
+| `availability.py` | 判斷「某格櫃子在某段時間能不能用」的共用 SQL |
+| `rules.py` | 業務規則：計費、24 小時上限、服務時間、10 分鐘付款保留 |
 | `schema.sql` | 資料表結構 |
 | `seed_data.py` | 初始資料（站點位置、格數、費率來自捷運官網；付款方式；示範帳號） |
 | `init_db.py` | 依 `schema.sql` + `seed_data.py` 建立 `locker.db` |
@@ -70,12 +72,21 @@ python init_db.py
 | 費率：大格 20 元／小時、小格 10 元／小時 | `locker_sizes` 表；`GET /api/locker-sizes` |
 | 使用不滿 1 小時，以 1 小時計費 | `rules.billable_hours()` 無條件進位；`GET /api/quote` 試算 |
 | 捷運營運時間內提供寄物、取物（淡水站不限） | `stations.service_start / service_end`（暫定 06:00–24:00；`NULL` 代表不限）；寄物、取件時間都要在範圍內 |
-| 存放逾 24 小時，物品移出、繼續收費保管 30 天 | 單次預約最長 24 小時（資料庫 CHECK＋`rules.py`）；訂單狀態 `moved`＝已移出，櫃位釋出 |
-| 每次使用限關開 1 次，密碼也限用 1 次 | 付款後產生 `access_code`；開櫃放入記 `deposited_at`，取件記 `picked_up_at`，之後密碼失效 |
+| 存放逾 24 小時，物品移出、繼續收費保管 30 天 | 單次預約最長 24 小時（資料庫 CHECK＋`rules.py`）；訂單狀態 `moved`＝已移出，櫃位釋出；逾時取件依「不滿 1 小時以 1 小時計」加收（`extra_amount`） |
+| 每次使用限關開 1 次，密碼也限用 1 次 | 付款後產生 6 位數 `access_code`；放入物品關門後鎖定，取件時再開 1 次，之後密碼失效 |
 | 付款方式：投幣／悠遊卡／電子支付 | `payment_methods` 表：官方電子支付＋線上信用卡（投幣、實體悠遊卡只能現場用，不列入）；`GET /api/payment-methods` |
 | 大格約放 29 吋、小格約放 20 吋行李箱 | `locker_sizes.capacity_note` |
-| 嚴禁寄放易腐、易燃及危險物品 | 前端在租借前顯示並請使用者勾選同意（之後建立訂單 API 會要求勾選） |
+| 嚴禁寄放易腐、易燃及危險物品 | 建立訂單時必須傳 `agreeTerms: true`（前端要讓使用者勾選同意） |
 | 可用格數約每 3–5 分鐘更新 | 本系統從資料庫即時計算，沒有這個延遲 |
+
+---
+
+**組上決定的規則（不是官方規定）**
+- 使用者自己選要哪一格櫃子
+- 下單後 10 分鐘內沒付款，訂單自動失效（`expired`），櫃位釋出
+- 首頁的剩餘數是「現在這一刻」能用的格數；租借頁依使用者選的時段另外查
+- 還沒有登入功能，訂單先記在「示範使用者」名下（`reservations.py` 的 `DEMO_USER_EMAIL`）
+- 開始時間不能早於現在（容許 5 分鐘誤差）；只能在預約時段內開櫃寄物
 
 ---
 
@@ -93,12 +104,13 @@ python init_db.py
 
 **訂單狀態：**
 `pending_payment` 待付款 → `paid` 已付款 → `in_use` 使用中（已放入物品）→ `completed` 已取件
-另外：`moved` 逾期移出保管、`cancelled` 取消
+另外：`expired` 逾時未付款、`cancelled` 已取消、`moved` 逾期移出保管
 
-**「已使用」的櫃位不存在資料庫裡，而是即時算出來。** 一格櫃子符合下列任一條件就算已使用：
+**「已使用」的櫃位不存在資料庫裡，而是即時算出來**（`availability.py`）。一格櫃子在某段時間符合下列任一條件就不能用：
 1. 櫃子維修中
-2. 有 `in_use` 的預約（東西還在裡面；取件或被移出後才釋出）
-3. 有 `paid` 的預約，而且現在正好在它的預約時段內
+2. 有已付款或使用中的預約，而且時段重疊
+3. 有使用中、但已超過結束時間的預約（逾時未取）：取件或被移出前整格都不能用
+4. 有待付款、還在 10 分鐘保留期內的預約，而且時段重疊
 
 初始資料會放 82 筆 `in_use` 的示範預約，讓各站的剩餘數量和前端 `stores.js` 一模一樣。
 
@@ -114,16 +126,89 @@ python init_db.py
 | GET | `/api/locker-sizes` | 尺寸、價格、可放什麼（租借頁） | ✅ |
 | GET | `/api/payment-methods` | 付款方式選項（付款頁） | ✅ |
 | GET | `/api/quote?size=&start=&end=&station_id=` | 試算金額，順便檢查 24 小時上限與服務時間（租借頁） | ✅ |
-| GET | `/api/stations/{id}/lockers?start=&end=` | 該時段可選的櫃位（租借頁） | 🚧 |
-| POST | `/api/reservations` | 建立訂單，回傳訂單編號與金額 | 🚧 |
-| GET | `/api/reservations/{orderNo}` | 查訂單（憑證頁） | 🚧 |
-| POST | `/api/reservations/{orderNo}/pay` | 模擬付款，產生開櫃密碼（付款頁） | 🚧 |
-| POST | `/api/reservations/{orderNo}/unlock` | 模擬開櫃（開櫃模擬頁） | 🚧 |
+| GET | `/api/stations/{id}/lockers?start=&end=` | 該時段每一格能不能選、各尺寸剩幾格與金額（租借頁） | ✅ |
+| POST | `/api/reservations` | 建立訂單（待付款，保留 10 分鐘）（租借頁「選好櫃子」） | ✅ |
+| GET | `/api/reservations/{orderNo}` | 查訂單（憑證頁、付款頁、確認頁） | ✅ |
+| POST | `/api/reservations/{orderNo}/pay` | 模擬付款，產生開櫃密碼（付款頁） | ✅ |
+| POST | `/api/reservations/{orderNo}/unlock` | 模擬開櫃：第一次寄物、第二次取件（開櫃模擬頁） | ✅ |
+| POST | `/api/reservations/{orderNo}/cancel` | 取消訂單（放入物品前才可以） | ✅ |
+| — | 登入註冊、我的訂單、管理者數據 | 時程表第 6–9 項 | 🚧 |
 
 **格式說明**
 - `/api/stations` 的格式和前端 `STORES` 相同，只是每個 zone 多了 `location`、每個站多了 `serviceStart`、`serviceEnd`，所以 `utils/lockers.js` 不用改。
 - 時間參數用 `2026-11-10T14:00` 這種格式（台灣時間）。前端用 `new Date().toISOString()` 送 UTC 時間也可以，後端會自動換算。
 - `/api/quote` 範例：`/api/quote?size=small&start=2026-11-10T14:00&end=2026-11-10T15:01` → 計費 2 小時、20 元。不符規則時回傳 400，`detail` 會寫原因（例如「單次最多預約 24 小時」）。
+
+---
+
+## 🧾 預約流程 API 格式（給前端組員）
+
+完整欄位與「直接試打」都在 http://localhost:8000/docs 。出錯時一律回傳 `{"detail": "中文錯誤訊息"}`，前端可以直接顯示 `detail`。
+
+### 1. 租借頁：查這個時段有哪些櫃位可選
+`GET /api/stations/store-taipei-arena/lockers?start=2026-11-10T15:00&end=2026-11-10T17:00`
+```json
+{
+  "station": { "id": "store-taipei-arena", "name": "台北小巨蛋站" },
+  "start": "2026-11-10T15:00:00", "end": "2026-11-10T17:00:00",
+  "billableHours": 2,
+  "sizes": [
+    { "size": "large", "name": "大格", "pricePerHour": 20, "amount": 40, "total": 6, "available": 5 },
+    { "size": "small", "name": "小格", "pricePerHour": 10, "amount": 20, "total": 20, "available": 19 }
+  ],
+  "zones": [
+    { "name": "主區", "location": "近出口2",
+      "lockers": [ { "id": 151, "code": "L001", "size": "large", "available": false },
+                   { "id": 152, "code": "L002", "size": "large", "available": true } ] }
+  ]
+}
+```
+
+### 2. 租借頁「選好櫃子」：建立訂單
+`POST /api/reservations`
+```json
+{ "lockerId": 152, "start": "2026-11-10T15:00", "end": "2026-11-10T17:00", "agreeTerms": true }
+```
+成功回 **201** 和訂單資料（格式見第 3 點），`status` 是 `pending_payment`，`holdExpiresAt` 是付款期限。
+常見錯誤：`400` 時間不符規則／沒勾同意、`404` 櫃位不存在、`409` 這格已被訂走或維修中。
+
+### 3. 憑證頁：查訂單
+`GET /api/reservations/SAAD-20261110-00083`
+```json
+{
+  "orderNo": "SAAD-20261110-00083", "status": "pending_payment", "statusText": "待付款",
+  "station": { "id": "store-taipei-arena", "name": "台北小巨蛋站" },
+  "zone": { "name": "主區", "location": "近出口2" },
+  "locker": { "id": 152, "code": "L002", "size": "large", "sizeName": "大格" },
+  "start": "2026-11-10T15:00:00", "end": "2026-11-10T17:00:00",
+  "billableHours": 2, "pricePerHour": 20, "amount": 40, "extraAmount": 0,
+  "holdExpiresAt": "2026-11-10T15:18:58",
+  "paymentMethod": null, "paidAt": null, "accessCode": null,
+  "depositedAt": null, "pickedUpAt": null, "createdAt": "2026-11-10T15:08:58"
+}
+```
+`accessCode`（開櫃密碼）只有在已付款、使用中時才會有值。
+
+### 4. 付款頁：付款
+`POST /api/reservations/SAAD-20261110-00083/pay`
+```json
+{ "paymentMethod": "linePay" }
+```
+成功回訂單資料，`status` 變成 `paid`，`accessCode` 會有 6 位數密碼。超過 10 分鐘才付款會回 `409`。
+
+### 5. 開櫃模擬頁：開櫃
+`POST /api/reservations/SAAD-20261110-00083/unlock`
+```json
+{ "accessCode": "365794" }
+```
+```json
+{ "action": "deposit", "message": "櫃門已開啟，請放入物品並關上櫃門。取件時請再輸入同一組密碼。",
+  "reservation": { "...": "同第 3 點，status 變成 in_use" } }
+```
+第一次呼叫是寄物（`action: deposit`），第二次是取件（`action: pickup`，`status` 變 `completed`，逾時會有 `extraAmount`）。密碼錯誤回 `403`。
+
+### 6. 取消
+`POST /api/reservations/SAAD-20261110-00083/cancel`（不用 body）
 
 ---
 

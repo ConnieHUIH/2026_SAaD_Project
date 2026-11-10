@@ -5,15 +5,18 @@
 API 文件與測試頁：http://localhost:8000/docs
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from availability import LOCKER_BLOCKED_SQL
 from db import SCHEMA_VERSION, get_connection, get_db_version
 from init_db import init_db
-from rules import billable_hours, now_str, to_local_naive, validate_time_range
+from reservations import router as reservations_router
+from rules import (billable_hours, calculate_amount, fmt, to_local_naive,
+                   validate_booking_time, validate_time_range)
 
 # -------------------------------------------------------------
 # 啟動時檢查資料庫：沒有就建立；結構版本不同（有人改了 schema.sql）就重建
@@ -27,7 +30,7 @@ elif _db_version != SCHEMA_VERSION:
           "重新建立 locker.db（舊資料會清空）…")
     init_db()
 
-app = FastAPI(title="台北捷運置物櫃預約系統 API", version="0.2.0")
+app = FastAPI(title="台北捷運置物櫃預約系統 API", version="0.3.0")
 
 # 允許前端（Vite 開發伺服器，預設 5173 port）呼叫
 app.add_middleware(
@@ -37,17 +40,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# 預約相關 API 寫在 reservations.py
+app.include_router(reservations_router)
+
 
 # -------------------------------------------------------------
 # 共用查詢
 # -------------------------------------------------------------
 
 # 每個區、每種尺寸的總櫃數與「現在不能用」的櫃數。
-# 一格櫃子在以下任一情況算 used：
-#   1. 櫃子本身維修中（lockers.status = 'maintenance'）
-#   2. 有 in_use 的預約（東西還在裡面；取件 completed 或被移出 moved 之後才釋出）
-#   3. 有 paid 的預約，而且現在落在它的 start_time ~ end_time 之間
-ZONE_USAGE_SQL = """
+# 「不能用」的判斷寫在 availability.py：維修中、已付款／使用中、逾時未取、待付款保留中
+ZONE_USAGE_SQL = f"""
 SELECT
     z.station_id,
     z.id        AS zone_id,
@@ -55,21 +58,18 @@ SELECT
     z.location  AS zone_location,
     l.size,
     COUNT(l.id) AS total,
-    COALESCE(SUM(
-        CASE WHEN l.status = 'maintenance' OR EXISTS (
-            SELECT 1 FROM reservations r
-            WHERE r.locker_id = l.id
-              AND (
-                    r.status = 'in_use'
-                 OR (r.status = 'paid' AND r.start_time <= :now AND r.end_time > :now)
-              )
-        ) THEN 1 ELSE 0 END
-    ), 0) AS used
+    COALESCE(SUM(CASE WHEN {LOCKER_BLOCKED_SQL} THEN 1 ELSE 0 END), 0) AS used
 FROM zones z
 LEFT JOIN lockers l ON l.zone_id = z.id
 GROUP BY z.id, l.size
 ORDER BY z.sort_order, z.id
 """
+
+
+def now_window():
+    """「現在」這一刻的查詢參數：[現在, 現在+1 秒)。"""
+    now = datetime.now().replace(microsecond=0)
+    return {"start": fmt(now), "end": fmt(now + timedelta(seconds=1)), "now": fmt(now)}
 
 
 def load_stations():
@@ -80,7 +80,7 @@ def load_stations():
             """SELECT id, name, address, line, lat, lng, service_start, service_end
                FROM stations ORDER BY sort_order"""
         ).fetchall()
-        usage_rows = conn.execute(ZONE_USAGE_SQL, {"now": now_str()}).fetchall()
+        usage_rows = conn.execute(ZONE_USAGE_SQL, now_window()).fetchall()
     finally:
         conn.close()
 
@@ -144,6 +144,73 @@ def list_stations():
 def get_station(station_id: str):
     """單一站點（租借頁用），例如 /api/stations/store-taipei-station。"""
     return find_station(station_id)
+
+
+@app.get("/api/stations/{station_id}/lockers", tags=["站點"])
+def list_station_lockers(
+    station_id: str,
+    start: datetime = Query(..., description="開始（寄物）時間，例如 2026-11-10T15:00"),
+    end: datetime = Query(..., description="結束（取件）時間，例如 2026-11-10T17:00"),
+):
+    """
+    租借頁用：這個站在指定時段的每一格櫃位能不能選，以及各尺寸剩幾格、要多少錢。
+    """
+    station = find_station(station_id)
+    start, end = to_local_naive(start), to_local_naive(end)
+    errors = validate_booking_time(start, end, station["serviceStart"], station["serviceEnd"])
+    if errors:
+        raise HTTPException(status_code=400, detail="；".join(errors))
+
+    params = {"station_id": station_id, "start": fmt(start), "end": fmt(end),
+              "now": fmt(datetime.now().replace(microsecond=0))}
+    conn = get_connection()
+    try:
+        rows = conn.execute(f"""
+            SELECT z.id AS zone_id, z.name AS zone_name, z.location AS zone_location,
+                   l.id, l.code, l.size,
+                   CASE WHEN {LOCKER_BLOCKED_SQL} THEN 0 ELSE 1 END AS available
+            FROM zones z
+            JOIN lockers l ON l.zone_id = z.id
+            WHERE z.station_id = :station_id
+            ORDER BY z.sort_order, z.id, l.size, l.code
+        """, params).fetchall()
+        size_rows = conn.execute(
+            "SELECT size, name, price_per_hour FROM locker_sizes ORDER BY price_per_hour DESC"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    zones = {}
+    counts = {}
+    for row in rows:
+        zone = zones.setdefault(row["zone_id"], {
+            "name": row["zone_name"], "location": row["zone_location"], "lockers": []})
+        zone["lockers"].append({
+            "id": row["id"], "code": row["code"], "size": row["size"],
+            "available": bool(row["available"]),
+        })
+        c = counts.setdefault(row["size"], {"total": 0, "available": 0})
+        c["total"] += 1
+        c["available"] += row["available"]
+
+    return {
+        "station": {"id": station["id"], "name": station["name"]},
+        "start": start.isoformat(timespec="seconds"),
+        "end": end.isoformat(timespec="seconds"),
+        "billableHours": billable_hours(start, end),
+        "sizes": [
+            {
+                "size": s["size"],
+                "name": s["name"],
+                "pricePerHour": s["price_per_hour"],
+                "amount": calculate_amount(s["price_per_hour"], start, end),
+                "total": counts.get(s["size"], {}).get("total", 0),
+                "available": counts.get(s["size"], {}).get("available", 0),
+            }
+            for s in size_rows
+        ],
+        "zones": list(zones.values()),
+    }
 
 
 # -------------------------------------------------------------
@@ -217,8 +284,8 @@ def quote(
     return {
         "size": size,
         "sizeName": size_row["name"],
-        "start": start.isoformat(timespec="minutes"),
-        "end": end.isoformat(timespec="minutes"),
+        "start": start.isoformat(timespec="seconds"),
+        "end": end.isoformat(timespec="seconds"),
         "billableHours": hours,
         "pricePerHour": size_row["price_per_hour"],
         "amount": hours * size_row["price_per_hour"],

@@ -93,9 +93,10 @@ CREATE TABLE users (
 --   pending_payment 已建立、待付款
 --   paid            已付款，取得開櫃密碼，還沒放東西
 --   in_use          已開櫃放入物品；取件或被移出前都算佔用
---   completed       已取件（密碼限用 1 次，取件後失效）
+--   completed       已取件（放入關門後鎖定，取件時再開 1 次，之後密碼失效）
 --   moved           逾 24 小時，管理單位已將物品移出保管（櫃位釋出，繼續收費最多 30 天）
 --   cancelled       已取消
+--   expired         下單後 10 分鐘內沒付款，自動失效（櫃位釋出）
 CREATE TABLE reservations (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     order_no        TEXT    NOT NULL UNIQUE,  -- 給使用者看的訂單編號
@@ -106,12 +107,14 @@ CREATE TABLE reservations (
     amount          INTEGER NOT NULL CHECK (amount >= 0),   -- 由後端計算：不滿 1 小時以 1 小時計
     status          TEXT    NOT NULL DEFAULT 'pending_payment'
                             CHECK (status IN ('pending_payment', 'paid', 'in_use',
-                                              'completed', 'moved', 'cancelled')),
+                                              'completed', 'moved', 'cancelled', 'expired')),
+    hold_expires_at TEXT,                     -- 待付款的保留期限（下單時間 + 10 分鐘）
     payment_method  TEXT    REFERENCES payment_methods(code),
     paid_at         TEXT,
     access_code     TEXT,                     -- 開櫃密碼（付款後產生，限用 1 次）
     deposited_at    TEXT,                     -- 實際開櫃放入物品的時間
     picked_up_at    TEXT,                     -- 實際取件時間
+    extra_amount    INTEGER NOT NULL DEFAULT 0 CHECK (extra_amount >= 0),  -- 逾時取件加收的金額
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     CHECK (end_time > start_time),
     -- 單次預約最長 24 小時（官方：存放逾 24 小時，物品會被移出）
