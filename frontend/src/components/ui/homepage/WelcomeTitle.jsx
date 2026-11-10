@@ -1,7 +1,7 @@
 export default function WelcomeTitle() {
   return (
     <header style={{
-        width: '550px',          // ← 寬
+        width: 'min(550px, 100%)', // ← 寬(窄螢幕時縮小)
         minHeight: '90px',          // ← 高
         boxSizing: 'border-box',
         display: 'flex',
