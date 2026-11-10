@@ -13,7 +13,7 @@ export default function AuthPage({ mode = 'login' }) {
   const from = location.state?.from || '/';
   const justRegistered = location.state?.registered; // 剛註冊完被帶到登入頁
 
-  const [form, setForm] = useState({ name: '', email: location.state?.email || '', password: '' });
+  const [form, setForm] = useState({ name: '', email: location.state?.email || '', phone: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false); // 送出中,避免重複點
 
@@ -73,6 +73,16 @@ export default function AuthPage({ mode = 'login' }) {
                    autoComplete="email"
                    value={form.email} onChange={handleChange} required />
           </div>
+
+          {!isLogin && (
+            <div className="account-field">
+              <label htmlFor="auth-phone">手機</label>
+              <input id="auth-phone" name="phone" type="tel" inputMode="numeric"
+                     placeholder="例如 0912345678" autoComplete="tel"
+                     value={form.phone} onChange={handleChange} required />
+              <span className="account-hint">逾時未取件或櫃位異常時，會用這支手機聯絡你</span>
+            </div>
+          )}
 
           <div className="account-field">
             <label htmlFor="auth-password">密碼</label>

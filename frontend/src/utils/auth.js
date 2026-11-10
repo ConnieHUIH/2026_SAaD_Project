@@ -64,8 +64,8 @@ export const login = async (email, password) => {
 };
 
 // 註冊成功:{ ok: true };失敗:{ ok: false, message }
-export const register = async ({ name, email, password }) => {
-  const res = await request('/api/auth/register', { method: 'POST', body: { name, email, password } });
+export const register = async ({ name, email, phone, password }) => {
+  const res = await request('/api/auth/register', { method: 'POST', body: { name, email, phone, password } });
   return res.ok ? { ok: true } : res;
 };
 

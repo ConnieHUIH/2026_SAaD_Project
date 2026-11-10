@@ -15,6 +15,9 @@ const formatDate = (iso) => {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
 }
 
+// '0912345678' → '0912-345-678'(資料庫存 10 碼,顯示時加上分隔)
+const formatPhone = (phone) => phone.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1-$2-$3')
+
 export default function ProfilePage() {
   const navigate = useNavigate()
   const [user, setUser] = useRequireLogin() // 沒登入會被帶去登入頁
@@ -116,8 +119,10 @@ export default function ProfilePage() {
               </div>
               <div className="account-field">
                 <label htmlFor="profile-phone">手機</label>
-                <input id="profile-phone" type="tel" placeholder="例如 0912-345-678" value={form.phone}
+                <input id="profile-phone" type="tel" inputMode="numeric" placeholder="例如 0912345678"
+                       value={form.phone} required
                        onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                <span className="account-hint">逾時未取件或櫃位異常時，會用這支手機聯絡你</span>
               </div>
 
               {profileMsg && <p className={`account-message is-${profileMsg.type}`}>{profileMsg.text}</p>}
@@ -137,7 +142,7 @@ export default function ProfilePage() {
               <dl className="profile-info">
                 <div><dt>姓名</dt><dd>{user.name}</dd></div>
                 <div><dt>Email</dt><dd>{user.email}</dd></div>
-                <div><dt>手機</dt><dd>{user.phone || <span className="profile-empty">未填寫</span>}</dd></div>
+                <div><dt>手機</dt><dd>{user.phone ? formatPhone(user.phone) : <span className="profile-empty">未填寫</span>}</dd></div>
                 <div><dt>身分</dt><dd>{ROLE_TEXT[user.role] || user.role}</dd></div>
                 <div><dt>註冊日期</dt><dd>{formatDate(user.createdAt)}</dd></div>
               </dl>

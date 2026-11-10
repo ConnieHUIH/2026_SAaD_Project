@@ -2,7 +2,7 @@
 登入、註冊 API
 
 流程：
-1. 註冊：POST /api/auth/register（name、email、password）→ 密碼雜湊後存進 users
+1. 註冊：POST /api/auth/register（name、email、phone、password）→ 密碼雜湊後存進 users
 2. 登入：POST /api/auth/login（email、password）→ 回傳 token
 3. 之後的請求在 header 帶上  Authorization: Bearer <token>  就代表「這個人」
 4. 登出：POST /api/auth/logout → token 失效
@@ -36,7 +36,7 @@ class RegisterBody(BaseModel):
     name: str
     email: str
     password: str
-    phone: Optional[str] = None
+    phone: Optional[str] = None    # 必填（逾時、櫃位異常時聯絡用），沒傳會回 400
 
 
 class LoginBody(BaseModel):
@@ -46,7 +46,7 @@ class LoginBody(BaseModel):
 
 class UpdateProfileBody(BaseModel):
     name: Optional[str] = None     # 沒傳就不改
-    phone: Optional[str] = None    # 傳空字串 = 清除手機
+    phone: Optional[str] = None    # 沒傳就不改；不能改成空白
 
 
 class ChangePasswordBody(BaseModel):
@@ -101,7 +101,17 @@ def require_user(conn, authorization):
     return row
 
 
-PHONE_PATTERN = re.compile(r"^[0-9+\-\s()]{8,20}$")
+MOBILE_PATTERN = re.compile(r"^09\d{8}$")   # 台灣手機：09 開頭共 10 碼
+
+
+def normalize_phone(raw):
+    """'0912-345 678' → '0912345678'；空白回 400「請輸入手機號碼」，格式不對回 400。"""
+    digits = re.sub(r"[\s\-]", "", raw or "")
+    if not digits:
+        raise HTTPException(status_code=400, detail="請輸入手機號碼")
+    if not MOBILE_PATTERN.match(digits):
+        raise HTTPException(status_code=400, detail="手機號碼格式不正確（例如 0912345678）")
+    return digits
 
 
 # -------------------------------------------------------------
@@ -117,6 +127,7 @@ def register(body: RegisterBody):
         raise HTTPException(status_code=400, detail="請輸入姓名")
     if not EMAIL_PATTERN.match(email):
         raise HTTPException(status_code=400, detail="Email 格式不正確")
+    phone = normalize_phone(body.phone)
     if len(body.password) < MIN_PASSWORD_LENGTH:
         raise HTTPException(status_code=400, detail=f"密碼至少要 {MIN_PASSWORD_LENGTH} 個字元")
 
@@ -126,8 +137,7 @@ def register(body: RegisterBody):
             user_id = conn.execute(
                 "INSERT INTO users (name, email, phone, password_hash, role, created_at) "
                 "VALUES (?, ?, ?, ?, 'user', ?)",
-                (name, email, (body.phone or "").strip() or None,
-                 hash_password(body.password), fmt(datetime.now())),
+                (name, email, phone, hash_password(body.password), fmt(datetime.now())),
             ).lastrowid
         except sqlite3.IntegrityError:
             raise HTTPException(status_code=409, detail="此 Email 已被註冊")
@@ -189,9 +199,7 @@ def update_me(body: UpdateProfileBody, authorization: Optional[str] = Header(Non
             if len(name) > 30:
                 raise HTTPException(status_code=400, detail="姓名最多 30 個字")
         if body.phone is not None:
-            phone = body.phone.strip() or None
-            if phone and not PHONE_PATTERN.match(phone):
-                raise HTTPException(status_code=400, detail="手機號碼格式不正確")
+            phone = normalize_phone(body.phone)
         conn.execute("UPDATE users SET name = ?, phone = ? WHERE id = ?", (name, phone, row["id"]))
         conn.commit()
         updated = conn.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()

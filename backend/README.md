@@ -135,7 +135,7 @@ python init_db.py
 | POST | `/api/reservations/{orderNo}/pay` | 模擬付款，產生開櫃密碼（付款頁） | ✅ |
 | POST | `/api/reservations/{orderNo}/unlock` | 模擬開櫃：第一次寄物、第二次取件（開櫃模擬頁） | ✅ |
 | POST | `/api/reservations/{orderNo}/cancel` | 取消訂單（放入物品前才可以） | ✅ |
-| POST | `/api/auth/register` | 註冊（name、email、password） | ✅ |
+| POST | `/api/auth/register` | 註冊（name、email、phone、password） | ✅ |
 | POST | `/api/auth/login` | 登入，回傳 token 和使用者資料 | ✅ |
 | GET | `/api/auth/me` | 查目前登入的是誰（要帶 token） | ✅ |
 | POST | `/api/auth/logout` | 登出，token 失效 | ✅ |
@@ -174,9 +174,10 @@ python init_db.py
 
 **註冊** `POST /api/auth/register`
 ```json
-{ "name": "小黃", "email": "huang@test.com", "password": "abcdef" }
+{ "name": "小黃", "email": "huang@test.com", "phone": "0912-345-678", "password": "abcdef" }
 ```
-成功回 **201** 和 `user`（不會自動登入）。Email 重複回 `409`；格式錯、密碼少於 6 個字元、沒填姓名回 `400`。
+成功回 **201** 和 `user`（不會自動登入）。Email 重複回 `409`；Email 格式錯、密碼少於 6 個字元、沒填姓名、沒填手機或手機格式錯回 `400`。
+手機必填，只收台灣手機（09 開頭共 10 碼，可以有 `-` 或空格），存進資料庫時統一成 `0912345678`。
 
 **之後的請求要帶上 token**，後端才知道是誰：
 ```
@@ -200,7 +201,7 @@ token 無效或過期會回 `401`「登入已失效，請重新登入」。
 ```json
 { "name": "黃小姐", "phone": "0911-222-333" }
 ```
-只傳想改的欄位；`phone` 傳空字串代表清除。Email 是帳號，不能改。回傳 `{ "user": {...} }`。
+只傳想改的欄位；手機不能改成空白，格式規則同註冊。Email 是帳號，不能改。回傳 `{ "user": {...} }`。
 
 **修改密碼** `POST /api/auth/change-password`（帶 token）
 ```json
