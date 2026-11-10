@@ -2,7 +2,7 @@ import './MapArea.css'
 import { MapContainer, TileLayer, GeoJSON, Marker, ZoomControl } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
-import mrtLine from '/mrtLine.json'
+import mrtLine from '../../../data/mrtLine.json'
 import StationModal from './StationModal'
 
   // 設定自訂圖示
