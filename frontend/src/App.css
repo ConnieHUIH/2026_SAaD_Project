@@ -14,19 +14,21 @@ button:hover {
 
 /* 次要按鈕:外框款,切換按鈕和其他輔助按鈕共用 */
 .btn-secondary {
-  background-color: white;
-  color: #7da6c3;
+  background-color: var(--btn-bg);
+  color: var(--btn-text);
   border: 1px solid var(--border);
   border-radius: 20px;
   height: 40px;
   padding: 0 20px;
   font-size: 14px;
   font-weight: 600;
+  font-family: inherit;
+  transition: background-color 0.2s, color 0.2s;
 }
 
 .btn-secondary:hover {
-  background-color: #7da6c3;
-  color: white;
+  background-color: var(--btn-hover-bg);
+  color: var(--btn-hover-text);
 }
 
 
@@ -43,23 +45,12 @@ button:hover {
   align-items: center;
   justify-content: center;
   height: 40px;
-  padding: 0 16px;
-  padding-bottom: 2px;
+  padding: 0 16px 2px;
   line-height: 1;
 
   /* 字體 */
-  font-size: 14px;
   font-weight: 200;
-  font-family: inherit;
 
   /* 顏色 */
-  background-color: var(--button-bg);
-  color: var(--text);
-  border: 1px solid var(--border);
   border-radius: 30px;
-}
-
-.theme-toggle:hover {
-  background-color: #405d72;
-  color: white;
 }
