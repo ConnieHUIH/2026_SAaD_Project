@@ -12,7 +12,11 @@
   --map-bg: #e3f2fd;
   --map-border: #90caf9;
   --badge-bg: #ffffff;
-  --shadow: rgba(0, 0, 0, 0.1);  
+  --shadow: rgba(0, 0, 0, 0.1);
+  --btn-bg: #ffffff;
+  --btn-text: #7da6c3;
+  --btn-hover-bg: #7da6c3;
+  --btn-hover-text: #ffffff;
 }
 
 /* 2. 主題變數:深色 */
@@ -29,6 +33,10 @@
   --map-border: #3d6a99;
   --badge-bg: #2a2a2a;
   --shadow: rgba(0, 0, 0, 0.5);
+  --btn-bg: #2a2a2a;
+  --btn-text: #9fc3dd;
+  --btn-hover-bg: #405d72;
+  --btn-hover-text: #ffffff;
 }
 
 /* 3. 全域重置 */

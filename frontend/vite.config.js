@@ -1,13 +1,11 @@
-import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  // 開發時把 /api 開頭的請求轉給後端（backend，FastAPI 跑在 8000 port）
   server: {
     proxy: {
-      '/api': 'http://localhost:8000',
-    },
-  },
+      '/api': 'http://localhost:8080'   // ← 8080 改成後端實際的埠號
+    }
+  }
 })

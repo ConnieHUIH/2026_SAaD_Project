@@ -177,7 +177,7 @@
   position: static;
 }
 
-/* 螢幕較窄(平板、手機):改成上下排 */
+/* 螢幕較窄(如平板、手機):改成上下排 */
 @media (max-width: 1100px) {
   .home-page {
     height: auto;
