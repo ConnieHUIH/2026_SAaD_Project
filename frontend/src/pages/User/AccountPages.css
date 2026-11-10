@@ -1,0 +1,169 @@
+/* =============================================================
+   帳號相關頁面共用樣式:登入／註冊、個人檔案、預約查看
+   風格跟首頁一致:白底卡片、#7da6c3 主色與陰影、圓角 12px
+   ============================================================= */
+.account-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 20px 48px;
+}
+
+.account-main {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* 頁面標題列:回地圖 + 標題 */
+.account-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.account-heading h2 {
+  font-size: 26px;
+  color: #7da6c3;
+}
+
+.account-back {
+  height: 40px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+/* 卡片 */
+.account-card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 2px 6px #7da6c3;
+  padding: 28px 32px;
+}
+
+.account-card-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.account-card-title h3 {
+  font-size: 20px;
+  color: #7da6c3;
+}
+
+/* 表單欄位 */
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.account-field label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.account-field input {
+  height: 48px;
+  padding: 0 14px;
+  font-size: 16px;
+  font-family: inherit;
+  color: var(--text);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.account-field input:focus {
+  outline: none;
+  border-color: #7da6c3;
+  box-shadow: 0 0 0 3px rgba(125, 166, 195, 0.3);
+}
+
+.account-field input:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.account-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* 按鈕 */
+.account-btn {
+  height: 48px;
+  padding: 0 24px;
+  font-size: 16px;
+  font-family: inherit;
+  border-radius: 10px;
+  background-color: #7da6c3;
+}
+
+.account-btn:hover {
+  background-color: #405d72;
+}
+
+.account-btn:disabled {
+  background-color: #adb5bd;
+  cursor: not-allowed;
+}
+
+/* 次要按鈕:沿用 App.css 的 .btn-secondary 顏色,大小跟主要按鈕一樣 */
+.account-btn-secondary {
+  height: 48px;
+  padding: 0 24px;
+  font-size: 16px;
+  border-radius: 10px;
+}
+
+.account-btn-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* 訊息 */
+.account-message {
+  font-size: 15px;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+
+.account-message.is-error {
+  color: #dc3545;
+  background-color: rgba(220, 53, 69, 0.08);
+}
+
+.account-message.is-success {
+  color: #28a745;
+  background-color: rgba(40, 167, 69, 0.1);
+}
+
+.account-loading {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 16px;
+  padding: 40px 0;
+}
+
+@media (max-width: 600px) {
+  .account-card {
+    padding: 22px 20px;
+  }
+}

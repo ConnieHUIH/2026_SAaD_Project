@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from availability import LOCKER_BLOCKED_SQL
 from db import SCHEMA_VERSION, get_connection, get_db_version
 from init_db import init_db
+from auth import router as auth_router
 from reservations import router as reservations_router
 from rules import (billable_hours, calculate_amount, fmt, to_local_naive,
                    validate_booking_time, validate_time_range)
@@ -30,7 +31,7 @@ elif _db_version != SCHEMA_VERSION:
           "重新建立 locker.db（舊資料會清空）…")
     init_db()
 
-app = FastAPI(title="台北捷運置物櫃預約系統 API", version="0.3.0")
+app = FastAPI(title="台北捷運置物櫃預約系統 API", version="0.4.0")
 
 # 允許前端（Vite 開發伺服器，預設 5173 port）呼叫
 app.add_middleware(
@@ -40,7 +41,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 預約相關 API 寫在 reservations.py
+# 登入相關 API 寫在 auth.py，預約相關寫在 reservations.py
+app.include_router(auth_router)
 app.include_router(reservations_router)
 
 

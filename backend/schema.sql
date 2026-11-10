@@ -6,6 +6,7 @@
 
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS reservations;
 DROP TABLE IF EXISTS lockers;
 DROP TABLE IF EXISTS zones;
@@ -80,7 +81,7 @@ CREATE TABLE users (
     name           TEXT    NOT NULL,
     email          TEXT    NOT NULL UNIQUE,
     phone          TEXT,
-    password_hash  TEXT,                      -- 做登入功能時存「雜湊後」的密碼，絕對不要存明碼
+    password_hash  TEXT,                      -- 雜湊後的密碼（PBKDF2，見 security.py），絕不存明碼；NULL = 不能登入
     role           TEXT    NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
     created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
@@ -123,3 +124,12 @@ CREATE TABLE reservations (
 
 -- 查「某個櫃子在某段時間有沒有被訂」會很常用，加索引
 CREATE INDEX idx_reservations_locker_time ON reservations (locker_id, start_time, end_time);
+
+
+-- 登入憑證：登入成功發一組 token 給前端，這裡只存它的雜湊；登出或過期就失效
+CREATE TABLE sessions (
+    token_hash  TEXT    PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TEXT    NOT NULL,
+    expires_at  TEXT    NOT NULL
+);

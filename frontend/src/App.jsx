@@ -7,6 +7,8 @@ import PaymentPage from './pages/User/PaymentPage'
 import SimulationPage from './pages/User/SimulationPage'
 import './App.css'
 import AuthPage from './pages/User/AuthPage';
+import ProfilePage from './pages/User/ProfilePage'
+import OrdersPage from './pages/User/OrdersPage'
 
 function App() {
   return (
@@ -19,9 +21,13 @@ function App() {
         <Route path="/confirmed" element={<ConfirmationPage />} />
         <Route path="/payment" element={<PaymentPage />} />
         <Route path="/simulation" element={<SimulationPage />} />
-        <Route path="/login" element={<AuthPage mode="login" />} />
-        <Route path="/register" element={<AuthPage mode="register" />} />
-</Routes>
+        {/* key 不同:登入、註冊切換時表單會重新開始 */}
+        <Route path="/login" element={<AuthPage key="login" mode="login" />} />
+        <Route path="/register" element={<AuthPage key="register" mode="register" />} />
+        {/* 要登入才能看 */}
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/orders" element={<OrdersPage />} />
+      </Routes>
     </BrowserRouter>
   )
 }

@@ -4,15 +4,17 @@
 組上決定的規則：
 - 使用者自己選要哪一格櫃子（傳 lockerId）
 - 下單後 10 分鐘內沒付款，訂單自動失效、櫃位釋出
-- 還沒有登入功能，訂單先記在「示範使用者」名下
+- 有帶登入 token 就記在登入的人名下；沒帶的話先記在「示範使用者」名下（過渡期，前端都接上登入後可改成必須登入）
 """
 
 import secrets
 from datetime import datetime, timedelta
+from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
+from auth import find_user_by_token, require_user
 from availability import LOCKER_BLOCKED_SQL
 from db import get_connection
 from rules import (PAYMENT_HOLD_MINUTES, STATUS_TEXT, billable_hours, calculate_amount,
@@ -20,7 +22,7 @@ from rules import (PAYMENT_HOLD_MINUTES, STATUS_TEXT, billable_hours, calculate_
 
 router = APIRouter(prefix="/api/reservations", tags=["預約"])
 
-DEMO_USER_EMAIL = "demo@example.com"   # 登入功能做好後，改成目前登入的使用者
+DEMO_USER_EMAIL = "demo@example.com"   # 沒登入時，訂單記在這個帳號名下
 
 
 # -------------------------------------------------------------
@@ -46,7 +48,7 @@ class UnlockBody(BaseModel):
 # 共用
 # -------------------------------------------------------------
 
-DETAIL_SQL = """
+DETAIL_BASE_SQL = """
 SELECT r.*, l.code AS locker_code, l.size, ls.name AS size_name, ls.price_per_hour,
        z.name AS zone_name, z.location AS zone_location,
        s.id AS station_id, s.name AS station_name
@@ -55,8 +57,8 @@ JOIN lockers l       ON l.id = r.locker_id
 JOIN locker_sizes ls ON ls.size = l.size
 JOIN zones z         ON z.id = l.zone_id
 JOIN stations s      ON s.id = z.station_id
-WHERE r.order_no = ?
 """
+DETAIL_SQL = DETAIL_BASE_SQL + "WHERE r.order_no = ?"
 
 
 def now_dt():
@@ -132,9 +134,10 @@ def run_write(work):
 # -------------------------------------------------------------
 
 @router.post("", status_code=201)
-def create_reservation(body: CreateReservationBody):
+def create_reservation(body: CreateReservationBody, authorization: Optional[str] = Header(None)):
     """
     建立訂單（租借頁「選好櫃子」）。成功後狀態是待付款，櫃位保留 10 分鐘。
+    有帶 Authorization: Bearer <token> 就記在登入的人名下。
     """
     if not body.agreeTerms:
         raise HTTPException(status_code=400,
@@ -143,6 +146,7 @@ def create_reservation(body: CreateReservationBody):
     end = to_local_naive(body.end).replace(microsecond=0)
 
     def work(conn, now):
+        current_user = find_user_by_token(conn, authorization)   # token 無效會直接回 401
         locker = conn.execute("""
             SELECT l.id, l.status, ls.price_per_hour, s.service_start, s.service_end
             FROM lockers l
@@ -166,7 +170,10 @@ def create_reservation(body: CreateReservationBody):
         if blocked:
             raise HTTPException(status_code=409, detail="這格在你選的時段已被預約，請選其他櫃位或時段")
 
-        user_id = conn.execute("SELECT id FROM users WHERE email = ?", (DEMO_USER_EMAIL,)).fetchone()["id"]
+        if current_user is not None:
+            user_id = current_user["id"]
+        else:
+            user_id = conn.execute("SELECT id FROM users WHERE email = ?", (DEMO_USER_EMAIL,)).fetchone()["id"]
         next_id = conn.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM reservations").fetchone()[0]
         order_no = f"SAAD-{now:%Y%m%d}-{next_id:05d}"
 
@@ -179,6 +186,18 @@ def create_reservation(body: CreateReservationBody):
              calculate_amount(locker["price_per_hour"], start, end),
              fmt(now + timedelta(minutes=PAYMENT_HOLD_MINUTES)), fmt(now)))
         return to_detail(fetch_row(conn, order_no))
+
+    return run_write(work)
+
+
+@router.get("/mine")
+def list_my_reservations(authorization: Optional[str] = Header(None)):
+    """我的預約（預約查看頁）：目前登入者的所有訂單，新的在前面。要登入。"""
+    def work(conn, now):
+        user = require_user(conn, authorization)
+        rows = conn.execute(DETAIL_BASE_SQL + "WHERE r.user_id = ? ORDER BY r.created_at DESC, r.id DESC",
+                            (user["id"],)).fetchall()
+        return [to_detail(row) for row in rows]
 
     return run_write(work)
 

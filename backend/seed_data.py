@@ -96,8 +96,11 @@ PAYMENT_METHODS = [
     {"code": "pxPayPlus", "name": "全盈+PAY"},
 ]
 
-# 示範帳號（還沒有登入功能，所以先不設密碼）
+# 帳號
+# - 示範使用者：沒有密碼、不能登入；初始的「使用中」示範預約，以及沒登入時建立的訂單都記在這裡
+# - 測試使用者／管理者：沿用前端組員原本 data/users.js 的測試帳號（正式上線前要刪掉）
 USERS = [
-    {"name": "示範使用者", "email": "demo@example.com", "phone": "0912345678", "role": "user"},
-    {"name": "管理員", "email": "admin@example.com", "phone": None, "role": "admin"},
+    {"name": "示範使用者", "email": "demo@example.com", "phone": None, "role": "user", "password": None},
+    {"name": "測試使用者", "email": "user@test.com", "phone": "0912345678", "role": "user", "password": "123456"},
+    {"name": "管理者", "email": "admin@test.com", "phone": None, "role": "admin", "password": "admin123"},
 ]

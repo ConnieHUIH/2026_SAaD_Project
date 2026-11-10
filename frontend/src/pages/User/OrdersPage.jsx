@@ -1,0 +1,192 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import TopBar from '../../components/ui/homepage/TopBar'
+import { apiRequest } from '../../utils/auth'
+import useRequireLogin from '../../utils/useRequireLogin'
+import './AccountPages.css'
+import './OrdersPage.css'
+
+// 「進行中」分頁包含的狀態,其他都算歷史紀錄
+const ACTIVE_STATUSES = ['pending_payment', 'paid', 'in_use']
+
+// 狀態標籤顏色(和首頁的狀態色同一組)
+const STATUS_COLORS = {
+  pending_payment: '#ffc107',
+  paid: '#7da6c3',
+  in_use: '#28a745',
+  completed: '#6c757d',
+  moved: '#ea7c1c',
+  cancelled: '#adb5bd',
+  expired: '#adb5bd',
+}
+
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
+const pad = (n) => String(n).padStart(2, '0')
+const formatDay = (d) => `${d.getMonth() + 1}/${d.getDate()}（${WEEKDAYS[d.getDay()]}）`
+const formatTime = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
+
+// 同一天:11/10（二）15:00 – 17:00;跨天:11/10（二）23:00 – 11/11（三）07:00
+function formatRange(startIso, endIso) {
+  const start = new Date(startIso)
+  const end = new Date(endIso)
+  return start.toDateString() === end.toDateString()
+    ? `${formatDay(start)} ${formatTime(start)} – ${formatTime(end)}`
+    : `${formatDay(start)} ${formatTime(start)} – ${formatDay(end)} ${formatTime(end)}`
+}
+
+export default function OrdersPage() {
+  const navigate = useNavigate()
+  const [user] = useRequireLogin() // 沒登入會被帶去登入頁
+  const [orders, setOrders] = useState(null) // null = 載入中
+  const [error, setError] = useState('')
+  const [tab, setTab] = useState('active') // active = 進行中;history = 歷史紀錄
+  const [confirming, setConfirming] = useState(null) // 正在確認取消的訂單編號
+  const [busy, setBusy] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0) // 加 1 就會重新抓一次訂單
+
+  // 登入確認後抓「我的預約」
+  useEffect(() => {
+    if (!user) return
+    let alive = true
+    apiRequest('/api/reservations/mine').then((res) => {
+      if (!alive) return
+      if (res.ok) {
+        setOrders(res.data)
+      } else {
+        setError(res.message)
+        setOrders([])
+      }
+    })
+    return () => { alive = false }
+  }, [user, reloadKey])
+
+  const cancelOrder = async (orderNo) => {
+    setBusy(true)
+    setError('')
+    const res = await apiRequest(`/api/reservations/${orderNo}/cancel`, { method: 'POST' })
+    setBusy(false)
+    setConfirming(null)
+    if (!res.ok) setError(res.message)
+    setReloadKey((k) => k + 1)
+  }
+
+  const all = orders || []
+  const activeOrders = all.filter((o) => ACTIVE_STATUSES.includes(o.status))
+  const historyOrders = all.filter((o) => !ACTIVE_STATUSES.includes(o.status))
+  const list = tab === 'active' ? activeOrders : historyOrders
+
+  return (
+    <div className="account-page">
+      <TopBar />
+
+      <main className="account-main">
+        <div className="account-heading">
+          <button className="btn-secondary account-back" onClick={() => navigate('/')}>← 回地圖</button>
+          <h2>預約查看</h2>
+        </div>
+
+        {/* 分頁:進行中 / 歷史紀錄 */}
+        <div className="orders-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'active'}
+                  className={`orders-tab${tab === 'active' ? ' is-active' : ''}`}
+                  onClick={() => setTab('active')}>
+            進行中 <span className="orders-count">{activeOrders.length}</span>
+          </button>
+          <button role="tab" aria-selected={tab === 'history'}
+                  className={`orders-tab${tab === 'history' ? ' is-active' : ''}`}
+                  onClick={() => setTab('history')}>
+            歷史紀錄 <span className="orders-count">{historyOrders.length}</span>
+          </button>
+        </div>
+
+        {error && <p className="account-message is-error">{error}</p>}
+
+        {!user || orders === null ? (
+          <p className="account-loading">載入中…</p>
+        ) : list.length === 0 ? (
+          <div className="account-card orders-empty">
+            <p>{tab === 'active' ? '目前沒有進行中的預約' : '還沒有歷史紀錄'}</p>
+            <button className="account-btn" onClick={() => navigate('/')}>去地圖預約</button>
+          </div>
+        ) : (
+          list.map((order) => (
+            <OrderCard
+              key={order.orderNo}
+              order={order}
+              confirming={confirming === order.orderNo}
+              busy={busy}
+              onAskCancel={() => setConfirming(order.orderNo)}
+              onKeep={() => setConfirming(null)}
+              onCancel={() => cancelOrder(order.orderNo)}
+            />
+          ))
+        )}
+      </main>
+    </div>
+  )
+}
+
+// 一筆訂單的卡片
+function OrderCard({ order, confirming, busy, onAskCancel, onKeep, onCancel }) {
+  const canCancel = order.status === 'pending_payment' || order.status === 'paid'
+  const total = order.amount + order.extraAmount
+
+  return (
+    <article className="account-card order-card"
+             style={{ '--status-color': STATUS_COLORS[order.status] || '#6c757d' }}>
+      <div className="order-top">
+        <div>
+          <h3 className="order-station">{order.station.name}</h3>
+          <p className="order-place">
+            {order.zone.location}・{order.locker.sizeName} {order.locker.code}
+          </p>
+        </div>
+        <span className="order-status">{order.statusText}</span>
+      </div>
+
+      <dl className="order-details">
+        <div>
+          <dt>時段</dt>
+          <dd>{formatRange(order.start, order.end)}</dd>
+        </div>
+        <div>
+          <dt>金額</dt>
+          <dd>
+            NT$ {total}
+            {order.extraAmount > 0 && <span className="order-extra">（含逾時加收 {order.extraAmount} 元）</span>}
+          </dd>
+        </div>
+      </dl>
+
+      {/* 已付款、使用中才有開櫃密碼 */}
+      {order.accessCode && (
+        <div className="order-code">
+          <span>開櫃密碼</span>
+          <strong>{order.accessCode}</strong>
+        </div>
+      )}
+
+      {order.status === 'pending_payment' && order.holdExpiresAt && (
+        <p className="order-note">
+          請在 {formatTime(new Date(order.holdExpiresAt))} 前完成付款，逾時會自動取消
+        </p>
+      )}
+
+      <div className="order-footer">
+        <span className="order-no">訂單編號 {order.orderNo}</span>
+
+        {canCancel && (confirming ? (
+          <div className="order-actions">
+            <span>確定要取消這筆預約嗎？</span>
+            <button className="btn-secondary" onClick={onKeep} disabled={busy}>先不要</button>
+            <button className="order-cancel-btn" onClick={onCancel} disabled={busy}>
+              {busy ? '取消中…' : '確定取消'}
+            </button>
+          </div>
+        ) : (
+          <button className="btn-secondary" onClick={onAskCancel}>取消預約</button>
+        ))}
+      </div>
+    </article>
+  )
+}

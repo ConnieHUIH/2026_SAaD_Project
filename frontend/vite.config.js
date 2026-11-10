@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': 'http://localhost:8080'   // ← 8080 改成後端實際的埠號
+      '/api': 'http://localhost:8000'   // 後端(backend/,FastAPI)跑在 8000 port
     }
   }
 })

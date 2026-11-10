@@ -1,20 +1,58 @@
-.auth-page {
-  min-height: 100vh;
+/* 登入／註冊頁:卡片置中、字和欄位放大(共用樣式在 AccountPages.css) */
+.auth-main {
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-bottom: 40px;
 }
+
 .auth-card {
-  width: 340px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 28px;
-  border-radius: 12px;
-  background: var(--card-bg, #fff);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  width: min(460px, 100%);
+  padding: 40px 40px 32px;
 }
-.auth-card input { padding: 10px; border-radius: 6px; border: 1px solid #ccc; }
-.auth-card button { padding: 10px; border-radius: 6px; cursor: pointer; }
-.auth-error { color: #d33; font-size: 14px; margin: 0; }
-.auth-switch, .auth-back { font-size: 14px; text-align: center; margin: 0; }
+
+.auth-title {
+  font-size: 30px;
+  color: #7da6c3;
+  text-align: center;
+}
+
+.auth-subtitle {
+  margin-top: 6px;
+  margin-bottom: 8px;
+  font-size: 16px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.auth-card .account-btn {
+  width: 100%;
+  margin-top: 4px;
+  font-size: 17px;
+}
+
+.auth-switch,
+.auth-back {
+  font-size: 15px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.auth-switch a,
+.auth-back {
+  color: #7da6c3;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-switch a:hover,
+.auth-back:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  .auth-card {
+    padding: 28px 22px 24px;
+  }
+}

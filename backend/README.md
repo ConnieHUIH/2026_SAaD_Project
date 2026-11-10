@@ -52,6 +52,8 @@ python init_db.py
 | 檔案 | 用途 |
 |---|---|
 | `main.py` | API 程式（啟動入口）：站點、計價、付款方式 |
+| `auth.py` | 登入 API：註冊、登入、查目前使用者、登出、修改個人資料與密碼 |
+| `security.py` | 密碼雜湊（PBKDF2）與登入憑證雜湊，只用 Python 內建套件 |
 | `reservations.py` | 預約流程 API：建立訂單、付款、開櫃、取消 |
 | `availability.py` | 判斷「某格櫃子在某段時間能不能用」的共用 SQL |
 | `rules.py` | 業務規則：計費、24 小時上限、服務時間、10 分鐘付款保留 |
@@ -85,7 +87,7 @@ python init_db.py
 - 使用者自己選要哪一格櫃子
 - 下單後 10 分鐘內沒付款，訂單自動失效（`expired`），櫃位釋出
 - 首頁的剩餘數是「現在這一刻」能用的格數；租借頁依使用者選的時段另外查
-- 還沒有登入功能，訂單先記在「示範使用者」名下（`reservations.py` 的 `DEMO_USER_EMAIL`）
+- 建立訂單時有帶登入 token，就記在登入的人名下；沒帶的話先記在「示範使用者」名下（過渡期，`reservations.py` 的 `DEMO_USER_EMAIL`）
 - 開始時間不能早於現在（容許 5 分鐘誤差）；只能在預約時段內開櫃寄物
 
 ---
@@ -99,7 +101,8 @@ python init_db.py
 | `locker_sizes` | 尺寸、每小時價格、可放什麼 |
 | `lockers` | 每一格實體櫃位（尺寸、櫃號、是否維修中） |
 | `payment_methods` | 付款方式選項 |
-| `users` | 使用者（一般會員／管理者） |
+| `users` | 使用者（一般會員／管理者），密碼只存雜湊 |
+| `sessions` | 登入憑證（只存 token 的雜湊），登入後 7 天有效、登出即失效 |
 | `reservations` | 預約／訂單（時段、金額、狀態、付款方式、開櫃密碼、寄取時間） |
 
 **訂單狀態：**
@@ -132,12 +135,82 @@ python init_db.py
 | POST | `/api/reservations/{orderNo}/pay` | 模擬付款，產生開櫃密碼（付款頁） | ✅ |
 | POST | `/api/reservations/{orderNo}/unlock` | 模擬開櫃：第一次寄物、第二次取件（開櫃模擬頁） | ✅ |
 | POST | `/api/reservations/{orderNo}/cancel` | 取消訂單（放入物品前才可以） | ✅ |
-| — | 登入註冊、我的訂單、管理者數據 | 時程表第 6–9 項 | 🚧 |
+| POST | `/api/auth/register` | 註冊（name、email、password） | ✅ |
+| POST | `/api/auth/login` | 登入，回傳 token 和使用者資料 | ✅ |
+| GET | `/api/auth/me` | 查目前登入的是誰（要帶 token） | ✅ |
+| POST | `/api/auth/logout` | 登出，token 失效 | ✅ |
+| PATCH | `/api/auth/me` | 修改自己的姓名、手機（個人檔案頁） | ✅ |
+| POST | `/api/auth/change-password` | 修改密碼（個人檔案頁） | ✅ |
+| GET | `/api/reservations/mine` | 我的所有預約，新的在前（預約查看頁，要登入） | ✅ |
+| — | 管理者數據 | 時程表第 8、9 項 | 🚧 |
 
 **格式說明**
 - `/api/stations` 的格式和前端 `STORES` 相同，只是每個 zone 多了 `location`、每個站多了 `serviceStart`、`serviceEnd`，所以 `utils/lockers.js` 不用改。
 - 時間參數用 `2026-11-10T14:00` 這種格式（台灣時間）。前端用 `new Date().toISOString()` 送 UTC 時間也可以，後端會自動換算。
 - `/api/quote` 範例：`/api/quote?size=small&start=2026-11-10T14:00&end=2026-11-10T15:01` → 計費 2 小時、20 元。不符規則時回傳 400，`detail` 會寫原因（例如「單次最多預約 24 小時」）。
+
+---
+
+## 🔐 登入 API 格式（給前端組員）
+
+**測試帳號**（`seed_data.py`，沿用前端原本的測試帳號；正式上線前要刪掉）
+
+| 角色 | Email | 密碼 |
+|---|---|---|
+| 一般使用者 | `user@test.com` | `123456` |
+| 管理者 | `admin@test.com` | `admin123` |
+
+前端已經寫好 `frontend/src/utils/auth.js`，直接用裡面的函式就好：`login()`、`register()`、`logout()`、`getCurrentUser()`、`checkLogin()`，以及呼叫其他 API 時加在 headers 的 `authHeader()`。
+
+**登入** `POST /api/auth/login`
+```json
+{ "email": "user@test.com", "password": "123456" }
+```
+```json
+{ "token": "（一長串）", "expiresAt": "2026-11-17T23:40:00",
+  "user": { "id": 2, "name": "測試使用者", "email": "user@test.com", "phone": "0912345678", "role": "user" } }
+```
+帳號或密碼錯誤回 `401`。
+
+**註冊** `POST /api/auth/register`
+```json
+{ "name": "小黃", "email": "huang@test.com", "password": "abcdef" }
+```
+成功回 **201** 和 `user`（不會自動登入）。Email 重複回 `409`；格式錯、密碼少於 6 個字元、沒填姓名回 `400`。
+
+**之後的請求要帶上 token**，後端才知道是誰：
+```
+Authorization: Bearer <token>
+```
+例如建立訂單時帶上，訂單就會記在這個人名下：
+```js
+import { authHeader } from '../../utils/auth'
+fetch('/api/reservations', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', ...authHeader() },
+  body: JSON.stringify({ lockerId, start, end, agreeTerms: true }),
+})
+```
+token 無效或過期會回 `401`「登入已失效，請重新登入」。
+
+**查目前使用者** `GET /api/auth/me`（帶 token）→ `{ "user": {...} }`；沒登入回 `401`
+**登出** `POST /api/auth/logout`（帶 token）→ `{ "ok": true }`
+
+**修改個人資料** `PATCH /api/auth/me`（帶 token）
+```json
+{ "name": "黃小姐", "phone": "0911-222-333" }
+```
+只傳想改的欄位；`phone` 傳空字串代表清除。Email 是帳號，不能改。回傳 `{ "user": {...} }`。
+
+**修改密碼** `POST /api/auth/change-password`（帶 token）
+```json
+{ "currentPassword": "123456", "newPassword": "newpass1" }
+```
+目前密碼錯、新密碼少於 6 個字元、新舊相同都回 `400`。改完後，其他裝置上的登入會失效，這台保持登入。
+
+**我的預約** `GET /api/reservations/mine`（帶 token）→ 訂單陣列，每筆格式同「預約流程 API 格式」第 3 點。
+
+前端已經做好的頁面：`/login`、`/register`、`/profile`（個人檔案）、`/orders`（預約查看）。後兩頁沒登入時會自動帶去登入，登入後再回到原本那頁。
 
 ---
 
