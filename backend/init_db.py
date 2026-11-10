@@ -1,0 +1,115 @@
+"""
+建立（或重建）資料庫 locker.db，並放入初始資料。
+
+用法：python init_db.py
+⚠️ 每次執行都會清空所有資料、重新建立。
+"""
+
+import secrets
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from db import DB_PATH, SCHEMA_VERSION, get_connection
+from rules import TIME_FORMAT, calculate_amount
+from seed_data import LOCKER_SIZES, PAYMENT_METHODS, STATIONS, USERS
+
+SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
+
+
+def init_db():
+    conn = get_connection()
+    try:
+        # 1. 建立資料表，並記下結構版本（main.py 啟動時會比對）
+        conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+        # 2. 櫃位尺寸與價格
+        for item in LOCKER_SIZES:
+            conn.execute(
+                "INSERT INTO locker_sizes (size, name, price_per_hour, capacity_note) VALUES (?, ?, ?, ?)",
+                (item["size"], item["name"], item["price_per_hour"], item["capacity_note"]),
+            )
+        price_of = {item["size"]: item["price_per_hour"] for item in LOCKER_SIZES}
+
+        # 3. 付款方式
+        for order, method in enumerate(PAYMENT_METHODS):
+            conn.execute(
+                "INSERT INTO payment_methods (code, name, sort_order) VALUES (?, ?, ?)",
+                (method["code"], method["name"], order),
+            )
+
+        # 4. 示範帳號
+        for user in USERS:
+            conn.execute(
+                "INSERT INTO users (name, email, phone, role) VALUES (?, ?, ?, ?)",
+                (user["name"], user["email"], user["phone"], user["role"]),
+            )
+        demo_user_id = conn.execute(
+            "SELECT id FROM users WHERE email = ?", ("demo@example.com",)
+        ).fetchone()["id"]
+
+        # 5. 站點、區域、櫃位，以及讓畫面和 stores.js 一樣的「使用中」示範預約
+        now = datetime.now().replace(microsecond=0)
+        start = now - timedelta(hours=1)
+        end = now + timedelta(hours=2)
+        order_seq = 0
+
+        for station_order, station in enumerate(STATIONS):
+            conn.execute(
+                """INSERT INTO stations
+                   (id, name, address, line, lat, lng, service_start, service_end, sort_order)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (station["id"], station["name"], station["address"], station["line"],
+                 station["lat"], station["lng"], station["service_start"], station["service_end"],
+                 station_order),
+            )
+
+            for zone_order, zone in enumerate(station["zones"]):
+                zone_id = conn.execute(
+                    "INSERT INTO zones (station_id, name, location, sort_order) VALUES (?, ?, ?, ?)",
+                    (station["id"], zone["name"], zone["location"], zone_order),
+                ).lastrowid
+
+                for size in ("large", "small"):
+                    prefix = "L" if size == "large" else "S"
+                    for number in range(1, zone[size]["total"] + 1):
+                        locker_id = conn.execute(
+                            "INSERT INTO lockers (zone_id, size, code) VALUES (?, ?, ?)",
+                            (zone_id, size, f"{prefix}{number:03d}"),
+                        ).lastrowid
+
+                        # 前 used 格放一筆「使用中」的示範預約
+                        if number <= zone[size]["used"]:
+                            order_seq += 1
+                            conn.execute(
+                                """INSERT INTO reservations
+                                   (order_no, user_id, locker_id, start_time, end_time, amount,
+                                    status, payment_method, paid_at, access_code, deposited_at)
+                                   VALUES (?, ?, ?, ?, ?, ?, 'in_use', 'creditCard', ?, ?, ?)""",
+                                (f"DEMO-{order_seq:04d}", demo_user_id, locker_id,
+                                 start.strftime(TIME_FORMAT), end.strftime(TIME_FORMAT),
+                                 calculate_amount(price_of[size], start, end),
+                                 start.strftime(TIME_FORMAT),
+                                 f"{secrets.randbelow(10**6):06d}",
+                                 start.strftime(TIME_FORMAT)),
+                            )
+
+        conn.commit()
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    init_db()
+    conn = get_connection()
+    try:
+        counts = {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("stations", "zones", "lockers", "locker_sizes",
+                          "payment_methods", "users", "reservations")
+        }
+    finally:
+        conn.close()
+    print(f"已建立資料庫（結構版本 {SCHEMA_VERSION}）：{DB_PATH}")
+    for table, count in counts.items():
+        print(f"  {table:<16}{count:>4} 筆")
