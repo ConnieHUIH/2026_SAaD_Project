@@ -12,6 +12,19 @@ from datetime import datetime, timedelta
 
 MAX_RESERVATION_HOURS = 24   # 單次預約最長時數
 OVERDUE_STORAGE_DAYS = 30    # 逾期移出後，繼續收費保管的天數上限
+PAYMENT_HOLD_MINUTES = 10    # 下單後保留櫃位等付款的分鐘數（組上決定）
+START_GRACE_MINUTES = 5      # 開始時間可以比現在早幾分鐘（避免前端送出「現在」時差幾秒被擋）
+
+# 訂單狀態的中文說明（API 回傳 statusText 用）
+STATUS_TEXT = {
+    "pending_payment": "待付款",
+    "paid": "已付款",
+    "in_use": "使用中",
+    "completed": "已取件",
+    "moved": "逾期移出保管",
+    "cancelled": "已取消",
+    "expired": "逾時未付款",
+}
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
@@ -64,5 +77,29 @@ def validate_time_range(start, end, service_start=None, service_end=None):
     return errors
 
 
+def validate_booking_time(start, end, service_start=None, service_end=None, now=None):
+    """建立訂單、查可選櫃位時用：除了 validate_time_range 的檢查，開始時間也不能早於現在。"""
+    now = now or datetime.now()
+    errors = []
+    if start < now - timedelta(minutes=START_GRACE_MINUTES):
+        errors.append("開始時間不能早於現在")
+    return errors + validate_time_range(start, end, service_start, service_end)
+
+
 def now_str():
     return datetime.now().strftime(TIME_FORMAT)
+
+
+def fmt(dt):
+    """datetime → 資料庫用的字串 'YYYY-MM-DD HH:MM:SS'。"""
+    return dt.strftime(TIME_FORMAT)
+
+
+def parse(text):
+    """資料庫字串 → datetime。"""
+    return datetime.strptime(text, TIME_FORMAT)
+
+
+def to_iso(text):
+    """資料庫字串 → API 回傳用的 'YYYY-MM-DDTHH:MM:SS'；None 保持 None。"""
+    return text.replace(" ", "T") if text else None
