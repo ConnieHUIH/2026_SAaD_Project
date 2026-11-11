@@ -11,6 +11,7 @@ from pathlib import Path
 
 from db import DB_PATH, SCHEMA_VERSION, get_connection
 from rules import TIME_FORMAT, calculate_amount
+from security import hash_password
 from seed_data import LOCKER_SIZES, PAYMENT_METHODS, STATIONS, USERS
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
@@ -38,11 +39,12 @@ def init_db():
                 (method["code"], method["name"], order),
             )
 
-        # 4. 示範帳號
+        # 4. 帳號（有密碼的才雜湊後存起來）
         for user in USERS:
+            password_hash = hash_password(user["password"]) if user["password"] else None
             conn.execute(
-                "INSERT INTO users (name, email, phone, role) VALUES (?, ?, ?, ?)",
-                (user["name"], user["email"], user["phone"], user["role"]),
+                "INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)",
+                (user["name"], user["email"], user["phone"], password_hash, user["role"]),
             )
         demo_user_id = conn.execute(
             "SELECT id FROM users WHERE email = ?", ("demo@example.com",)
@@ -106,7 +108,7 @@ if __name__ == "__main__":
         counts = {
             table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             for table in ("stations", "zones", "lockers", "locker_sizes",
-                          "payment_methods", "users", "reservations")
+                          "payment_methods", "users", "reservations", "sessions")
         }
     finally:
         conn.close()

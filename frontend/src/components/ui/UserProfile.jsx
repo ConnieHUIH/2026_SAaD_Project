@@ -1,16 +1,41 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { getCurrentUser, logout, checkLogin, AUTH_CHANGE_EVENT } from '../../utils/auth'
 
 export default function UserProfile() {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
   const wrapperRef = useRef(null)
+  const [user, setUser] = useState(getCurrentUser()) // null = 還沒登入
 
-  const items = [
-    { label: '個人檔案', action: () => navigate('/profile') },
-    { label: '預約查看', action: () => navigate('/orders') },
-    { label: '登入 / 登出', action: () => navigate('/login') }
-  ]
+  // 打開頁面時跟後端確認登入是否還有效(過期就自動變回未登入)
+  useEffect(() => {
+    checkLogin().then(setUser)
+  }, [])
+
+  // 在別的頁面登入、登出、改名字時,這裡跟著更新
+  useEffect(() => {
+    const sync = () => setUser(getCurrentUser())
+    window.addEventListener(AUTH_CHANGE_EVENT, sync)
+    return () => window.removeEventListener(AUTH_CHANGE_EVENT, sync)
+  }, [])
+
+  const handleLogout = async () => {
+    await logout()
+    setUser(null)
+    navigate('/')
+  }
+
+  // 沒登入:只有「登入 / 註冊」;登入後:個人檔案、預約查看、登出
+  const items = user
+    ? [
+        { label: '個人檔案', action: () => navigate('/profile') },
+        { label: '預約查看', action: () => navigate('/orders') },
+        { label: '登出', action: handleLogout }
+      ]
+    : [
+        { label: '登入 / 註冊', action: () => navigate('/login') }
+      ]
 
   // 點到元件外面(空白處)就關閉選單
   useEffect(() => {
@@ -73,6 +98,12 @@ export default function UserProfile() {
           gap: '4px',
           zIndex: 1000
         }}>
+          {/* 登入後在最上面顯示名字 */}
+          {user && (
+            <p style={{ padding: '6px 8px', fontSize: '13px', color: 'var(--text-muted)', textAlign: 'center' }}>
+              {user.name}，你好
+            </p>
+          )}
           {items.map((item) => (
             <button
               key={item.label}

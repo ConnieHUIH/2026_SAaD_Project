@@ -1,0 +1,4 @@
+/* 深淺色切換按鈕放進標題列(蓋掉 App.css 的 fixed 定位),所有用 TopBar 的頁面都適用 */
+.top-bar .theme-toggle {
+  position: static;
+}

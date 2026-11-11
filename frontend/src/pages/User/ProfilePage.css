@@ -1,0 +1,90 @@
+/* 個人檔案頁(共用樣式在 AccountPages.css) */
+.profile-summary {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-avatar {
+  flex-shrink: 0;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 700;
+  color: white;
+  background-color: #7da6c3;
+  box-shadow: 0 2px 6px #7da6c3;
+}
+
+.profile-summary-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-name {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.profile-email {
+  margin-top: 2px;
+  font-size: 15px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.profile-role {
+  flex-shrink: 0;
+  padding: 4px 12px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #7da6c3;
+  border: 1px solid #7da6c3;
+}
+
+/* 資料列表:左欄位名稱、右內容 */
+.profile-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-info > div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.profile-info > div:last-child {
+  border-bottom: none;
+}
+
+.profile-info dt {
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.profile-info dd {
+  font-size: 16px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.profile-empty {
+  color: var(--text-muted);
+}
+
+.profile-actions {
+  justify-content: center;
+  padding: 22px 32px;
+}

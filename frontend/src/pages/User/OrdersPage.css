@@ -1,0 +1,185 @@
+/* 預約查看頁(共用樣式在 AccountPages.css) */
+
+/* 分頁按鈕 */
+.orders-tabs {
+  display: flex;
+  gap: 10px;
+}
+
+.orders-tab {
+  height: 44px;
+  padding: 0 20px;
+  font-size: 16px;
+  font-family: inherit;
+  border-radius: 22px;
+  color: var(--btn-text);
+  background-color: var(--btn-bg);
+  border: 1px solid var(--border);
+}
+
+.orders-tab:hover {
+  color: var(--btn-hover-text);
+  background-color: var(--btn-hover-bg);
+}
+
+.orders-tab.is-active {
+  color: white;
+  background-color: #7da6c3;
+  border-color: #7da6c3;
+}
+
+.orders-count {
+  display: inline-block;
+  min-width: 22px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 11px;
+  font-size: 13px;
+  line-height: 20px;
+  background-color: rgba(255, 255, 255, 0.35);
+}
+
+/* 沒有訂單 */
+.orders-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 40px 32px;
+  font-size: 17px;
+  color: var(--text-muted);
+}
+
+/* 訂單卡片:標籤顏色用該筆訂單的狀態色(--status-color) */
+.order-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 28px;
+}
+
+.order-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.order-station {
+  font-size: 20px;
+  color: var(--text);
+}
+
+.order-place {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.order-status {
+  flex-shrink: 0;
+  padding: 4px 12px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: white;
+  background-color: var(--status-color);
+}
+
+.order-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.order-details > div {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 12px;
+  font-size: 16px;
+}
+
+.order-details dt {
+  color: var(--text-muted);
+}
+
+.order-details dd {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.order-extra {
+  font-weight: 400;
+  font-size: 14px;
+  color: #ea7c1c;
+}
+
+/* 開櫃密碼 */
+.order-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background-color: var(--bg);
+  border: 1px dashed #7da6c3;
+}
+
+.order-code span {
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.order-code strong {
+  font-size: 26px;
+  letter-spacing: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #7da6c3;
+}
+
+.order-note {
+  font-size: 14px;
+  color: #b8860b;
+}
+
+.order-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.order-no {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.order-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.order-cancel-btn {
+  height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+  font-family: inherit;
+  border-radius: 20px;
+  background-color: #dc3545;
+}
+
+.order-cancel-btn:hover {
+  background-color: #b02a37;
+}
+
+.order-cancel-btn:disabled {
+  background-color: #adb5bd;
+  cursor: not-allowed;
+}
