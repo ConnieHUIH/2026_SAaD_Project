@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
 
 export default function PaymentPage() {
   const navigate = useNavigate()
@@ -12,6 +13,7 @@ export default function PaymentPage() {
 
   return (
     <div style={{ padding: '30px', maxWidth: '600px', margin: '0 auto' }}>
+      < InnerPageTopBar />
       <h1>💳 選擇付款方式</h1>
       <p style={{ color: '#666', marginBottom: '20px' }}>應付總金額：<strong style={{ color: '#d9534f', fontSize: '20px' }}>$60 NTD</strong></p>
 

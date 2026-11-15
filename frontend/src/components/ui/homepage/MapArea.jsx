@@ -3,17 +3,25 @@ import { MapContainer, TileLayer, GeoJSON, Marker, ZoomControl } from 'react-lea
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import mrtLine from '../../../data/mrtLine.json'
-import StationModal from './StationModal'
+import { getStatus } from '../../../utils/lockers'
 
-  // 設定自訂圖示
-  const makeIcon = (size) => new L.Icon({
-    iconUrl: '/lockerMarker.jpg', // 替換為你想要的圖示
-    iconSize: [size, size], // 圖示大小
-    iconAnchor: [size / 2, size], // 圖示錨點
-    popupAnchor: [0, -size] // 彈出視窗錨點
-  });
-  const normalIcon = makeIcon(30) // 一般圖示 dot
-  const selectedIcon = makeIcon(42) // 選中圖示
+// 依滿位程度選顏色:0 綠 / 1 黃 / 2 橘 / 3 紅
+const COLOR_NAMES = ['green', 'yellow', 'orange', 'red']
+
+// 圖示快取:同顏色同大小只建立一次
+const iconCache = {}
+const getIcon = (level, size) => {
+  const key = `${level}-${size}`
+  if (!iconCache[key]) {
+    iconCache[key] = new L.Icon({
+      iconUrl: `/lockerMarker-${COLOR_NAMES[level]}.svg`, // 檔案放在 public/
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size],
+      popupAnchor: [0, -size]
+    })
+  }
+  return iconCache[key]
+}
 
   // 設定捷運線樣式
   const LINE_COLORS = {
@@ -73,19 +81,17 @@ export default function MapArea({ stores, selectedStore, onSelect, onOpenModal})
         {/* 選取站點連動 & 跳出 StationModal 詳細視窗*/}
         {stores.map((store) => {
           const isSelected = selectedStore?.id === store.id
+          const { level } = getStatus(store)
           return (
             <Marker
               key={store.id}
               position={[store.lat, store.lng]}
-              icon={isSelected ? selectedIcon : normalIcon}
+              icon={getIcon(level, isSelected ? 42 : 35)}
               eventHandlers={{ click: () => {
-                if (selectedStore ?.id === store.id) onOpenModal(store)
+                if (selectedStore?.id === store.id) onOpenModal(store)
                 else onSelect(store)
-              }  
-              }}
-            >
-
-            </Marker>
+              } }}
+            />
           )
         })}
       </MapContainer>
