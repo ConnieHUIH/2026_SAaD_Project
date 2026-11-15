@@ -35,8 +35,6 @@ button:hover {
 /* 切換按鈕細節樣式 */
 .theme-toggle {
   /* 位置 */
-  position: fixed;
-  top: 12px;
   right: 12px;
   z-index: 1000;
 
@@ -45,7 +43,7 @@ button:hover {
   align-items: center;
   justify-content: center;
   height: 40px;
-  padding: 0 16px 2px;
+  padding: 6px 12px;
   line-height: 1;
 
   /* 字體 */
@@ -53,4 +51,6 @@ button:hover {
 
   /* 顏色 */
   border-radius: 30px;
+  box-shadow: 0 2px 6px #7da6c3;
+  cursor: pointer;
 }

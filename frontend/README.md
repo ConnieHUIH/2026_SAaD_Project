@@ -13,75 +13,64 @@
 - `/confirmed` → 預約成功確認頁 (`ConfirmationPage`)
 - `/simulation` → 開櫃模擬頁 (`SimulationPage`)
 
-檔案 放什麼 例子
-index.css 影響整個網站的基礎樣式 重置 \*、body 字型/背景、#root、全站按鈕/連結預設樣式、CSS 變數(主題色)
-App.css 跟 App 外層結構有關的樣式 整體版面容器、導覽列、頁首頁尾
-各頁面自己的樣式 只有那一頁用到的 首頁地圖的大小、付款頁的表單排版
-
-**前端開發時程表**
+**前端開發時程表 & 檔案指引**
 
 - [x] **1. 用戶端頁面基本切版** (2026/10/30~10/31)
-  - [x] pages\HomePage
-  - [x] pages\RentPage
-  - [x] pages\ReceiptPage
-  - [x] pages\PaymentPage
-  - [x] pages\ConfirmationPage
-  - [x] pages\SimulationPage
-- [ ] **2. 主頁面(地圖)頁面**（店點與點選互動） (2026/10/31~11/06)
-  - [ ] 深淺色模式
-        components\ui\ThemeToggle
-    - [x] 內容
-    - [ ]【初步】設計（位置、大小、顏色、UI...）=> 收進 UserProfile 內
+  - [x] src\pages\HomePage
+  - [x] src\pages\RentPage
+  - [x] src\pages\ReceiptPage
+  - [x] src\pages\PaymentPage
+  - [x] src\pages\ConfirmationPage
+  - [x] src\pages\SimulationPage
+- [ ] **2. 主頁面頁面-HomePage**（店點與點選互動） (2026/10/31~11/06)
+  - [x] 標頭
+        src/components/ui/homepage/WelcomeTitle.jsx、
+        src/components/ui/homepage/TopBar.jsx,  src/components/ui/homepage/TopBar.css
+        深淺色模式: src/components/ui/ThemeToggle
+        使用者頭像: src/components/ui/UserProfile
   - [ ] 地圖區域
-        components\ui\MapArea.jsx、components\ui\MapArea.css
-        圖示：public\lockerMarker.jpg
-        捷運站線路座標：mrtLine.json
-      - [x] 框出放哪
-      - [ ] 【初步】設計（位置、大小...）=> Marker 一次點擊就跳視窗且不會重置頁面 + 捷運路線圖
-      - [x] 站點的 dot
-  - [ ] 篩選標籤列 
-        components\ui\homepage\FilterBar
-    - [x] 內容
-    - [x]【初步】設計（位置、大小、顏色、UI...）
-  - [ ] 站點資訊 Card
-        components\ui\homepage\StationModal、components\ui\Modal.jsx、components\ui\Modal.css
-        data\stores.js、
-        utils\lockers.js
-    - [x] 四站卡片與顯示資訊
-    - [x] 點選才跳出資訊資訊
-    - [x] 連動按鈕
-    - [ ] 【初步】設計（位置、大小、顏色、UI、變成點...）==> 連動 MapArea 動作調整、要變成一個個有顏色的 dot
-  - [x] 標頭 Card (靜態)
-        components\ui\homepage\WelcomeTitle、components\ui\homepage\TopBar
-    - [x] 內容
-    - [x]【初步】設計（位置、大小、顏色、UI...）
-  - [x] 標籤說明 Card (靜態)
+        src/components/ui/homepage/MapArea.jsx、src/components/ui/homepage/MapArea.css
+        圖示: public\lockerMarker.jpg
+        捷運站線路座標: mrtLine.json
+     - [ ] Marker 一次點擊就跳視窗且不會重置頁面 + 捷運路線圖
+  - [x] 篩選標籤列 Card
+        src/components/ui/homepage/FilterBar.jsx
+  - [x] 站點資訊 Card
+        src/components/ui/homepage/StationModal.jsx、src/components/ui/homepage/StationModal.css、
+        src/components/ui/Modal.jsx、src/components/ui/Modal.css、
+        data/stores.js、
+        utils/lockers.js
+  - [x] 標籤說明 Card 
         components\ui\homepage\InstructionModal
-    - [x] 內容
-    - [x]【初步】設計（位置、大小、顏色、UI...）
-  - [ ] 使用者標籤 Card (初步)
-        components\ui\homepage\UserProfile
-      - [x] Card
-      - [x] 登入/註冊 & 查看預約訂單 按鈕 (靜態)
-      - [x]【初步】設計（位置、大小、顏色、UI...）
-- [ ] **3. 租借流程**（櫃位點選邏輯與資料傳遞）(2026/11/06~11/12)
-  - [ ] 標頭列
-        [x] 回前頁 
-        [x] 名稱連動選擇的站點名字
-        [x] 右上 UserProfile(用以確認 Login 狀態)
-  - [ ] 上、左上 站點資訊區(含圖片)
-        要個別存資訊 & 圖片
-  - [ ] 左側 櫃位選擇區
-        選櫃位
-        顯示櫃位尺寸
-        要連動資料(比對 station.js & locker.js 看哪些可選 ==> 後端)
-  - [ ] 右側-中 時段選擇與明細區
-        計價公式 & 時段/金額都要記錄
-        左側滑動時定格在頁面
-- [ ] **4. 付款流程**（金流選項與狀態處理）(2026/11/12~11/14)
+
+- [x] **3. 租借流程-RentPage**（櫃位點選邏輯與資料傳遞）(2026/11/06~11/12)
+  - [x] 標頭列
+        src/components/ui/InnerPageTopBar.jsx
+  - [x] 左側-上 站點資訊&圖片
+        src/pages/RentPage.jsx
+  - [x] 左側-中 時段選擇與驗證區
+        src/components/ui/RentPage/TimeSelection.jsx, src/components/ui/RentPage/TimeSelection.css
+        時間範圍與訂價規則: src/utils/pricing.js
+  - [x] 左側-下 櫃位選擇區
+        區域切換按鈕: src/components/ui/RentPage/ZoneTab.jsx
+        櫃位選擇: src/components/ui/RentPage/LockerGrid.jsx, src/components/ui/RentPage/LockerGrid.css
+        櫃位形狀配置: src/data/lockerslayout.js
+  - [x] 右側 結帳區
+        src/components/ui/RentPage/BookingPanal.jsx, src/components/ui/RentPage/BookingPanal.css (懸浮頁面)
+  - [x] 底部 詳細資訊區
+        src/components/ui/RentPage/DetailInfo.jsx
+
+- [ ] **4. 付款流程-ReceiptPage**（金流選項與狀態處理）(2026/11/12~11/14)
+
 - [ ] **5. 確認頁面與開櫃**（模擬硬體互動）(2026/11/12~11/14)
-- [ ] **6. 地圖頁面的用戶資訊與查看訂單頁** (2026/11/15~11/18)
-- [x] **7. 登入註冊頁面** (2026/11/19~11/21)
+
+- [x] **6. HomePage-用戶資訊與查看訂單** (2026/11/03~11/09)
+        預約訂單查看: src\pages\OrdersPage.jsx, src\pages\OrdersPage.css、
+        用戶資料: src\pages\ProfilePage.jsx, src\pages\ProfilePage.jsx、
+        src\pages\AccountPage.css
+- [x] **7. 登入註冊頁面-AuthPage** (2026/11/03~11/09)
+        src\pages\AuthPage.jsx, src\pages\AuthPage.css、
+        src\pages\AccountPage.css
 - [ ] **8. 管理者端頁面切版** (2026/11/22~11/23)
 - [ ] **9. 租借數據頁面** (2026/11/23~11/28)
 - [ ] **10. Debug**

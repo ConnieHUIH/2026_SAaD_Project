@@ -12,7 +12,7 @@ export default function WelcomeTitle() {
         
         padding: '8px 4px'         // 不加背景框,文字直接放在頁面上
     }}>
-      <h1 style={{ fontSize: '32px', marginBottom: '4px', color:'#7da6c3'}}>台北捷運置物櫃線上預約系統</h1>
+      <h1 style={{ fontSize: '30px', marginBottom: '4px', color:'#7da6c3'}}>台北捷運置物櫃線上預約系統</h1>
       <p style={{ color: 'var(--text-muted)', fontSize: '16px' }}>選擇附近的站點，預約您的置物櫃</p>
     </header>
   )

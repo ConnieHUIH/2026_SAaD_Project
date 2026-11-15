@@ -1,0 +1,52 @@
+.border {
+  background-color: var(--card-bg);
+  border-radius: 10px;
+  box-shadow: 0 1px 3px var(--shadow);
+  color: var(--text-main, inherit);
+  font-size: 15px;
+}
+
+/* 卡片外框（覆寫或調整內距與對齊） */
+.time-selection-card {
+  padding: 20px 24px;
+  text-align: left;
+}
+
+/* 區塊標題 */
+.time-selection-title {
+  font-size: 18px;
+  color: #7da6c3;
+  font-weight: bold;
+  margin: 0 0 12px 0; /* 歸零上方預設 margin，僅保留下方與按鈕的間距 */
+}
+
+/* 模式按鈕列 */
+.time-mode-group {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+/* 模式按鈕 */
+.time-mode-btn {
+  border-radius: 8px;
+  height: 36px;
+}
+.time-mode-btn.active {
+  background-color: var(--btn-hover-bg);
+  color: var(--btn-hover-text);
+}
+
+/* 開始/結束時間輸入框 */
+.time-input-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* 底部小字說明 */
+.time-hint-text {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 10px 0 0 0;
+}

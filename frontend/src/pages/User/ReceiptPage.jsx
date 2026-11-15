@@ -1,10 +1,12 @@
 import { useNavigate } from 'react-router-dom'
+import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
 
 export default function ReceiptPage() {
   const navigate = useNavigate()
 
   return (
     <div style={{ padding: '30px', maxWidth: '600px', margin: '0 auto' }}>
+      <InnerPageTopBar />
       <h1>🧾 預約憑證 / 結帳頁</h1>
       <div style={{ background: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ddd', margin: '20px 0' }}>
         <p><strong>訂單編號：</strong> #SAAD-2026-001</p>

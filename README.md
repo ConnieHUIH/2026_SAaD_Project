@@ -2,7 +2,21 @@
 
 **主題：台北捷運置物櫃線上預約系統**
 
+## 平常如何啟動(需開兩個終端機) (Windows和Mac語法可能不同，可以問自己的AI)
 
+**後端**
+cd backend
+py -m venv .venv            # 只需第一次
+source .venv/Scripts/activate   # Windows Git Bash
+pip install -r requirements.txt  # 只需第一次
+uvicorn main:app --reload
+
+**前端**
+cd frontend
+npm install                 # 只需第一次
+npm run dev
+
+瀏覽器開 http://localhost:5173
 
 
 

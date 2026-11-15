@@ -2,15 +2,15 @@
 :root {
   --bg: #f8f9fa;
   --text: #333;
-  --card-bg: #ffffff;
+  --card-bg: #fdfdfd;
   --button-bg: #7da6c3;
   --border: #dee2e6;
   --primary: #007bff;
   --primary-hover: #0056b3;
   --radius: 8px;
   --text-muted: #666;
-  --map-bg: #e3f2fd;
-  --map-border: #90caf9;
+  --map-bg: #c4d6e3;
+  --map-border: #88bbe5;
   --badge-bg: #ffffff;
   --shadow: rgba(0, 0, 0, 0.1);
   --btn-bg: #ffffff;
@@ -51,10 +51,10 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   background-color: var(--bg);
   color: var(--text);
+  overflow-x: hidden;
 }
 
 #root {
   width: 100vw;
   min-height: 100vh;
-  overflow-x: hidden;
 }

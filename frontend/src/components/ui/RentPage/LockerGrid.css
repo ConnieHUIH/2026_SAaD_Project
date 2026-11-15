@@ -1,52 +1,106 @@
-.locker-section { margin-bottom: 20px; }
+/* 標題:選擇你的櫃子 */
+.locker-title {
+  font-size: 18px;
+  font-weight: bold;
+  color: #7da6c3;
+  text-align: left;
+}
 
-.locker-section-title {
-  font-size: 14px;
-  font-weight: 600;
+/* 空一行 */
+.locker-gap { height: 16px; }
+
+.locker-module { margin-bottom: 24px; }
+
+/* 櫃組名稱:藍色粗體,比標題小 */
+.locker-module-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #7da6c3;
+  text-align: left;
+  margin-bottom: 4px;
+}
+
+/* 尺寸(靠左)與剩餘數(靠右),字級同櫃組名稱 */
+.locker-module-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 15px;
   margin-bottom: 8px;
   text-align: left;
 }
 
+/* 自訂版面:格子位置由 inline style 的 gridColumn / gridRow 決定 */
+.locker-board {
+  display: grid;
+  width: 100%;
+  max-width: max-content;
+  padding: 2px;
+}
+
+/* 後端有、版面沒定義的櫃位:自動排列 */
 .locker-cells {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
+.locker-cells .locker-cell { width: 34px; height: 30px; }
+.locker-cells .locker-cell-large { height: 64px; }
 
-/* 格子:用 button 但覆蓋全域按鈕樣式 */
+/* 格子(button):覆蓋全域按鈕樣式 */
 .locker-cell {
-  width: 32px;
+  box-sizing: border-box;
   background-color: var(--card-bg);
-  border: 2px solid var(--primary);
+  color: var(--text);
+  border: 1.5px solid #7da6c3;
   border-radius: 4px;
   padding: 0;
+  font-size: 9px;
+  font-weight: 400;
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.locker-cell-large { height: 52px; }
-.locker-cell-small { height: 30px; }
+.locker-board .locker-cell { width: 100%; height: 100%; }
 
 .locker-cell:hover:not(.taken):not(.selected) {
   background-color: var(--map-bg);
 }
-
 .locker-cell.taken {
   background-color: var(--border);
   border-color: var(--border);
+  color: var(--text-muted);
   cursor: not-allowed;
 }
-
 .locker-cell.selected {
-  background-color: var(--primary);
-  border-color: var(--primary);
+  background-color: var(--button-bg);
+  border-color: #7da6c3;
+  color: white;
 }
 
+/* 中控螢幕:不可選 */
+.locker-kiosk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background-color: var(--map-bg);
+  border: 1.5px dashed #918f8f; 
+  border-radius: 4px;
+  color: #918f8f; 
+  font-size: 11px;
+  writing-mode: vertical-rl;
+  letter-spacing: 4px;
+}
+
+/* 標色說明(小字) */
 .locker-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   font-size: 12px;
   color: var(--text-muted);
-  margin-top: 8px;
+  margin-top: 6px;
 }
 .locker-dot {
   display: inline-block;
@@ -56,6 +110,7 @@
   margin-right: 4px;
   vertical-align: middle;
 }
-.locker-dot.free { border: 2px solid var(--primary); }
+.locker-dot.free { border: 1.5px solid #7da6c3; }
 .locker-dot.taken { background: var(--border); }
-.locker-dot.selected { background: var(--primary); }
+.locker-dot.selected { background: var(--button-bg); }
+.locker-dot.kiosk { border: 1.5px dashed #918f8f; background: var(--map-bg); }
