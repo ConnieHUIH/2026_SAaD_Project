@@ -10,7 +10,7 @@ https://www.metro.taipei/cp.aspx?n=074C9E96AEC24806
 import math
 from datetime import datetime, timedelta
 
-MAX_RESERVATION_HOURS = 24   # 單次預約最長時數
+MAX_RESERVATION_HOURS = 24  # 單次預約最長時數
 OVERDUE_STORAGE_DAYS = 30    # 逾期移出後，繼續收費保管的天數上限
 PAYMENT_HOLD_MINUTES = 10    # 下單後保留櫃位等付款的分鐘數（組上決定）
 START_GRACE_MINUTES = 5      # 開始時間可以比現在早幾分鐘（避免前端送出「現在」時差幾秒被擋）
@@ -83,6 +83,8 @@ def validate_booking_time(start, end, service_start=None, service_end=None, now=
     errors = []
     if start < now - timedelta(minutes=START_GRACE_MINUTES):
         errors.append("開始時間不能早於現在")
+    if start > now + timedelta(days=7):
+        errors.append("只能預約 7 天內的櫃子")
     return errors + validate_time_range(start, end, service_start, service_end)
 
 
