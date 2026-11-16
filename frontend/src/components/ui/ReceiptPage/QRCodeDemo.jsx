@@ -1,7 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react';
 
 export default function DummyQRCode({ orderId = 'DEMO-2026-8888' }) {
-    const urldemo = 'https://raw.githubusercontent.com/ConnieHUIH/2026_SAaD_Project/main/frontend/public/demo/demo-comfirm.jpg'
+    const urldemo = 'https://raw.githubusercontent.com/ConnieHUIH/2026_SAaD_Project/tree/main/frontend/public/demo/demo-comfirm.jpg'
 
     return (
         <div style={{ padding: '16px', background: '#fff', display: 'inline-block' }}>
