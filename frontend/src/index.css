@@ -11,6 +11,7 @@
   --text-muted: #666;
   --map-bg: #c4d6e3;
   --map-border: #88bbe5;
+  --inner-modal-bg: #7da6c3;
   --badge-bg: #ffffff;
   --shadow: rgba(0, 0, 0, 0.1);
   --btn-bg: #ffffff;
@@ -31,6 +32,7 @@
   --text-muted: #adb5bd;
   --map-bg: #1a2a3a;
   --map-border: #3d6a99;
+  --inner-modal-bg: #3d6a99;
   --badge-bg: #2a2a2a;
   --shadow: rgba(0, 0, 0, 0.5);
   --btn-bg: #2a2a2a;

@@ -85,7 +85,7 @@ export default function ProfilePage() {
 
       <main className="account-main">
         <div className="account-heading">
-          <button className="btn-secondary account-back" onClick={() => navigate('/')}>← 回地圖</button>
+          <button className="btn-secondary account-back" onClick={() => navigate('/')}>⬅ 回地圖</button>
           <h2>個人檔案</h2>
         </div>
 

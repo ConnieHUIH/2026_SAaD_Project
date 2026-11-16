@@ -26,7 +26,7 @@ export default function InnerPageTopBar() {
             <button
                 className="btn-secondary"
                 style={{ borderRadius: '8px', height: '36px'}}
-                onClick={() => navigate('/')}
+                onClick={() => navigate(-1)}
             >
                 ⬅
             </button>

@@ -1,33 +1,209 @@
-import { useNavigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
 import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
+import StepBar from '../../components/ui/StepBar'
+import WarningIcon from '../../components/ui/ReceiptPage/WarningIcon'
+import PaymentModal from '../../components/ui/ReceiptPage/PaymentModal'
+import './ReceiptPage.css'
 
 export default function ReceiptPage() {
   const navigate = useNavigate()
+  const [selectedPay, setSelectedPay] = useState('linepay')
+  const { state } = useLocation()
+  const order = state?.order   // 沒有 = 直接輸入網址或重新整理進來
+
+  // 互動狀態控制(Hook 要放在 early return 之前)
+  const [isOverlayVisible, setIsOverlayVisible] = useState(false)
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isProcessing, setIsProcessing] = useState(false)
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [])
+
+  if (!order) {
+    return (
+      <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
+        <InnerPageTopBar />
+        <main style={{ maxWidth: '520px', margin: '40px auto', padding: '0 20px', textAlign: 'center' }}>
+          <p style={{ marginBottom: '16px' }}>找不到訂單資料,請重新選擇櫃位預約。</p>
+          <button className="pay-btn" onClick={() => navigate('/')}>回到首頁</button>
+        </main>
+      </div>
+    )
+  }
+
+  const fmt = (s) => s.replace('T', ' ').slice(0, 16)
+  const sizeLabel = order.locker.size === 'large' ? 'L' : 'S'
+  const mode = order.billableHours >= 24 ? '日租' : '小時制'
+
+  // 支付方式清單
+  const paymentMethods = [
+    { id: '現金支付', name: '現金支付', available: false },
+    { id: '悠遊付', name: '悠遊付 EasyWallet', available: true },
+    { id: 'linepay', name: 'LINE Pay', available: true },
+    { id: '街口支付', name: '街口支付', available: false },
+    { id: '台灣Pay', name: '台灣 Pay', available: false },
+    { id: '微信支付', name: '微信支付 WeChat Pay', available: false },
+    { id: '支付寶', name: '支付寶 AliPay', available: false },
+    { id: 'Pi錢包', name: 'Pi 拍錢包', available: false },
+    { id: '橘子支付', name: '橘子支付 Gash Pay', available: false },
+    { id: '歐付寶', name: '歐付寶 AllPay', available: false },
+    { id: '全盈+PAY', name: '全盈 +PAY', available: false }
+  ]
+
+  const handleStartPayment = () => {
+    setIsOverlayVisible(true)
+    setTimeout(() => {
+      setIsOverlayVisible(false)
+      setIsModalOpen(true)
+    }, 1200)
+  }
+
+  const handleCompletePayment = () => {
+    setIsProcessing(true)
+    setTimeout(() => {
+      setIsProcessing(false)
+      setIsModalOpen(false)
+      navigate('/confirmed', { state: { payMethod: selectedPay } })
+    }, 2000)
+  }
 
   return (
-    <div style={{ padding: '30px', maxWidth: '600px', margin: '0 auto' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)', position: 'relative' }}>
       <InnerPageTopBar />
-      <h1>🧾 預約憑證 / 結帳頁</h1>
-      <div style={{ background: '#fff', padding: '20px', borderRadius: '8px', border: '1px solid #ddd', margin: '20px 0' }}>
-        <p><strong>訂單編號：</strong> #SAAD-2026-001</p>
-        <p><strong>租借時數：</strong> 2 小時</p>
-        <p><strong>應付金額：</strong> $ 60 NTD</p>
-      </div>
-      
-      <div style={{ display: 'flex', gap: '10px' }}>
-        <button 
-          onClick={() => navigate(-1)}
-          style={{ padding: '12px 20px', backgroundColor: '#6c757d' }}
-        >
-          返回上一頁
-        </button>
-        <button 
-          onClick={() => navigate('/payment')}
-          style={{ padding: '12px 20px', backgroundColor: '#ffc107', color: '#000', fontWeight: 'bold', flex: 1 }}
-        >
-          💳 前往付款頁面 (Proceed to Payment)
-        </button>
-      </div>
+      <StepBar currentStep={3} />
+
+      <main style={{ maxWidth: '520px', margin: '40px auto', padding: '0 20px 60px' }}>
+        <div className="receipt-modal">
+          
+          {/* 頂部標題區 */}
+          <div className="receipt-header">
+
+            {/* ICON */}
+            <div className="receipt-icon">
+              <svg 
+                width="20" 
+                height="20" 
+                viewBox="0 0 28 32" 
+                fill="#707070"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path d="M21 8H7C6.447 8 6 7.553 6 7C6 6.448 6.447 6 7 6H21C21.553 6 22 6.448 22 7C22 7.553 21.553 8 21 8ZM21 13.978H7C6.447 13.978 6 13.529 6 12.978C6 12.425 6.447 11.978 7 11.978H21C21.553 11.978 22 12.425 22 12.978C22 13.529 21.553 13.978 21 13.978ZM21 20H7C6.447 20 6 19.553 6 19C6 18.447 6.447 18 7 18H21C21.553 18 22 18.447 22 19C22 19.553 21.553 20 21 20ZM24 0H4C1.791 0 0 1.791 0 4V32L1.867 32L6 29L10 32L14 29L18 32L22 29L26.134 32L28 32V4C28 1.791 26.209 0 24 0Z" />
+              </svg>
+            </div>
+            {/* 標題&編號 */}
+            <div>
+              <p style={{ fontWeight: 'bold', fontSize: '20px' }}>置物櫃預約訂單</p>
+              <p style={{ fontSize: '14px' }}>訂單編號 {order.orderNo}</p>
+            </div>
+          </div>
+
+          {/* 內容明細區（統一包在 receipt-body 內，改用 p 標籤精簡結構） */}
+          <div className="receipt-body">
+            <p className="receipt-row">
+              <span className="receipt-label">站點</span>
+              <span className="receipt-value">{order.station.name}</span>
+            </p>
+            <p className="receipt-row">
+              <span className="receipt-label">櫃位</span>
+              <span className="receipt-value">{order.zone.name} · {order.locker.code}({order.locker.sizeName} {sizeLabel})</span>
+            </p>
+            <p className="receipt-row">
+              <span className="receipt-label">計費方式</span>
+              <span className="receipt-value">{mode}</span>
+            </p>
+            <p className="receipt-row">
+              <span className="receipt-label">開始</span>
+              <span className="receipt-value">{fmt(order.start)}</span>
+            </p>
+            <p className="receipt-row mb-lg">
+              <span className="receipt-label">結束</span>
+              <span className="receipt-value">{fmt(order.end)}</span>
+            </p>
+
+            <div className="price-calc-box">
+              <p className="receipt-row mb-sm">
+                <span className="receipt-label">{order.billableHours} 小時 × ${order.pricePerHour}</span>
+                <span className="receipt-value">${order.amount}</span>
+              </p>
+              <hr style={{
+                  border: 'none',
+                  borderTop: '1.5px solid #7da6c3',
+                  margin: '10px 20px 0px 0px',
+                }} />
+              <p className="price-highlight-row">
+                <span className="auto-charge-text"> 總價格 </span>
+                <span className="price-amount">${order.amount}</span>
+              </p>
+              <p className="price-desc">
+                目前不會扣款,僅綁定付款方式,租借時間開始後依全額自動扣款。
+              </p>
+            </div>
+
+            {/* 支付方式選擇區 */}
+            <div className="payment-section">
+              <label className="payment-label">
+                選擇付款方式
+              </label>
+              <div className="payment-list">
+                {paymentMethods.map((method) => (
+                  <button
+                    key={method.id}
+                    disabled={!method.available}
+                    onClick={() => setSelectedPay(method.id)}
+                    className={`payment-item ${selectedPay === method.id ? 'active' : ''} ${!method.available ? 'disabled' : ''}`}
+                  >
+                    <span className="payment-item-left">
+                      <span className="radio-circle">
+                        {selectedPay === method.id && <span className="radio-dot" />}
+                      </span>
+                      <span className="payment-name">{method.name}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 取消政策警告框 */}
+            <div className="warning-box">
+              <WarningIcon size={22} />
+              <div>
+                <p style={{ fontWeight: 'bold', fontSize: '14px', margin: '0 0 4px 0', color: 'var(--text)' }}>
+                  取消與付款政策
+                </p>
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: '1.5', margin: 0 }}>
+                  租借時間開始前 24 小時取消可享全額退款；若於 24 小時內取消或逾期未使用，恕不退款。系統將於【租借時間開始後】自動扣款。
+                </p>
+              </div>
+            </div>
+
+            {/* 確認按鈕 */}
+            <button className="pay-btn" onClick={handleStartPayment}>
+              {`確認並綁定付款方式 ($${order.amount})`}
+            </button>
+
+            {/* 取消並返回 */}
+            <div style={{ textAlign: 'center' }}>
+              <button className="cancel-btn" onClick={() => navigate(-1)}>
+                取消並回前頁
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </main>
+
+      {/* PaymentModal */}
+      <PaymentModal
+        isOverlayVisible={isOverlayVisible}
+        isModalOpen={isModalOpen}
+        isProcessing={isProcessing}
+        selectedPay={selectedPay}
+        amount={order.amount}
+        onCancel={() => setIsModalOpen(false)}
+        onComplete={handleCompletePayment}
+      />
     </div>
   )
 }

@@ -9,7 +9,7 @@
 - `/` → 首頁 / 地圖頁 (`HomePage`)
 - `/rent/:storeId` → 櫃位選擇與租借頁 (`RentPage`)
 - `/receipt` → 預約憑證/結帳頁 (`ReceiptPage`)
-- `/payment` → 付款頁面 (`PaymentPage`)
+- `/payment` → 付款頁面 (`PaymentPage`) // =>改成跳出 Modal 浮在 ReceiptPage
 - `/confirmed` → 預約成功確認頁 (`ConfirmationPage`)
 - `/simulation` → 開櫃模擬頁 (`SimulationPage`)
 
@@ -43,7 +43,7 @@
   - [x] 標籤說明 Card 
         components\ui\homepage\InstructionModal
 
-- [x] **3. 租借流程-RentPage**（櫃位點選邏輯與資料傳遞）(2026/11/06~11/12)
+- [ ] **3. 租借流程-RentPage**（櫃位點選邏輯與資料傳遞）(2026/11/06~11/15)
   - [x] 標頭列
         src/components/ui/InnerPageTopBar.jsx
   - [x] 左側-上 站點資訊&圖片
@@ -55,14 +55,18 @@
         區域切換按鈕: src/components/ui/RentPage/ZoneTab.jsx
         櫃位選擇: src/components/ui/RentPage/LockerGrid.jsx, src/components/ui/RentPage/LockerGrid.css
         櫃位形狀配置: src/data/lockerslayout.js
-  - [x] 右側 結帳區
+  - [ ] 右側 結帳區
         src/components/ui/RentPage/BookingPanal.jsx, src/components/ui/RentPage/BookingPanal.css (懸浮頁面)
+     - [ ] 若使用者未登入，按下預約後要跳轉到登入頁面(按鈕寫【登入後預約】)
   - [x] 底部 詳細資訊區
         src/components/ui/RentPage/DetailInfo.jsx
 
-- [ ] **4. 付款流程-ReceiptPage**（金流選項與狀態處理）(2026/11/12~11/14)
+- [ ] **4. 付款流程-ReceiptPage**（金流選項與狀態處理）(2026/11/15~11/17)
+ // =>改成跳出 Modal 浮在 ReceiptPage
+ 
+- [ ] **5. 確認頁面** (2026/11/15~11/17)
 
-- [ ] **5. 確認頁面與開櫃**（模擬硬體互動）(2026/11/12~11/14)
+- [ ] **5. 開櫃 Modal**（模擬硬體互動）(2026/11/18~11/22)
 
 - [x] **6. HomePage-用戶資訊與查看訂單** (2026/11/03~11/09)
         預約訂單查看: src\pages\OrdersPage.jsx, src\pages\OrdersPage.css、

@@ -63,7 +63,6 @@ export default function BookingPanel({ top, selectedLocker, zoneName, range, mod
         <div style={{ textAlign: 'left', fontSize: '10px', color: 'var(--text-muted)', margin: '8px 0', lineHeight: '1.4' }}>
           <p style={{ margin: 0, textAlign: 'left'}}>
             租借時間開始前 24 小時取消可享全額退款；若於 24 小時內取消或逾期未使用，恕不退款。此外，系統將於租借時間開始後自動扣款。
-            確認預約後將跳轉付款頁面。
           </p>
         </div>
         

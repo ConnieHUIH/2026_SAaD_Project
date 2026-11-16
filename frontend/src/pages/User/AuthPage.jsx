@@ -106,7 +106,7 @@ export default function AuthPage({ mode = 'login' }) {
               <>已有帳號？<Link to="/login" state={{ from }}>去登入</Link></>
             )}
           </p>
-          <Link to="/" className="auth-back">← 回地圖</Link>
+          <button className="btn-secondary account-back" onClick={() => navigate('/')}>⬅ 回地圖</button>
         </form>
       </main>
     </div>
