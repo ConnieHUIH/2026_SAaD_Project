@@ -1,0 +1,223 @@
+.receipt-modal {
+    background-color: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(125, 166, 195, 0.25);
+    overflow: hidden;
+    color: var(--text);
+}
+
+/* 頂部標題區 */
+.receipt-header {
+  background-color: var(--inner-modal-bg);
+  color: var(--text);
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.receipt-icon {
+  background-color: var(--badge-bg);
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+
+/* 內容明細區 */
+.receipt-body {
+  padding: 24px;
+}
+
+.receipt-row {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 10px 0;
+  font-size: 15px;
+}
+
+.receipt-row.mb-lg {
+  margin-bottom: 20px;
+}
+
+.receipt-row.mb-sm {
+  margin-bottom: 8px;
+}
+
+.receipt-label {
+  color: color-mix(in srgb, var(--text-muted) 90%, transparent);
+}
+
+.receipt-value {
+  font-weight: normal;
+  color: var(--text);
+}
+
+/* 價格計算區塊 */
+.price-calc-box {
+  background-color: color-mix(in srgb, var(--map-bg) 40%, transparent);
+  border: 1px solid #7da6c3;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+
+.price-highlight-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 0 8px 0;
+}
+
+.auto-charge-text {
+  font-weight: bold;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.price-amount {
+  font-weight: bold;
+  font-size: 18px;
+  color: #7da6c3;
+}
+
+.price-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+  margin: 0;
+}
+
+/* 支付方式選擇區塊 */
+.payment-section {
+  margin-bottom: 15px;
+}
+
+.payment-label {
+  display: block;
+  font-weight: bold;
+  font-size: 15px;
+  margin-bottom: 12px;
+  color: #7da6c3;
+}
+
+.payment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+}
+
+/* 純文字條列式單選項目 */
+.payment-item {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 4px 0; /* 縮小上下間距 */
+  cursor: pointer;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  color: var(--text-muted); /* 沒被選到時為灰色 */
+  font-weight: normal;
+}
+
+.payment-item.active {
+  color: var(--text);
+  font-weight: bold;
+  background: none;
+  border: none;
+}
+
+.payment-item:hover {
+  background: none;
+  border: none;
+}
+
+.payment-item.disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+  background: none;
+  border: none;
+}
+
+.payment-item-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 標準圓形單選指示器 */
+.radio-circle {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--text-muted); /* 未選中時圓圈外框為灰色 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  flex-shrink: 0;
+}
+
+.payment-item.active .radio-circle {
+  border-color: #7da6c3; /* 選中時圓圈外框變主色 */
+}
+
+.radio-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #7da6c3;
+}
+
+/* 警告區塊 */
+.warning-box {
+    background-color: color-mix(in srgb, #ffc107 12%, var(--card-bg)); 
+    border: 1.5px solid #ffc107;
+    border-radius: 10px; 
+    padding: 14px 16px; 
+    margin-bottom: 24px;
+    display: flex;
+    gap: 12px;
+}
+
+/* 按鈕 */
+.pay-btn {
+    width: 100%;
+    margin-top: 4px;
+    height: 46px;
+    font-size: 16px;
+    font-weight: bold;
+    border: none;
+    border-radius: 8px;
+    background-color: #7da6c3;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(125, 166, 195, 0.4);
+    transition: background-color 0.2s ease;
+}
+
+.pay-btn:hover {
+    background-color: #405d72;
+}
+
+.cancel-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: underline;
+    padding: 8px;
+}
+
+.cancel-btn:hover {
+    color: var(--text);
+    background: none;
+}

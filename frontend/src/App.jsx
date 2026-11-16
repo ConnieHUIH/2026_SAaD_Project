@@ -18,8 +18,8 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/rent/:storeId" element={<RentPage />} />
         <Route path="/receipt" element={<ReceiptPage />} />
-        <Route path="/confirmed" element={<ConfirmationPage />} />
         <Route path="/payment" element={<PaymentPage />} />
+        <Route path="/confirmed" element={<ConfirmationPage />} />
         <Route path="/simulation" element={<SimulationPage />} />
         {/* key 不同:登入、註冊切換時表單會重新開始 */}
         <Route path="/login" element={<AuthPage key="login" mode="login" />} />
