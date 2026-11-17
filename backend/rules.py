@@ -24,6 +24,8 @@ STATUS_TEXT = {
     "moved": "逾期移出保管",
     "cancelled": "已取消",
     "expired": "逾時未付款",
+    # 下面這個不存在資料庫裡，是 API 依時間判斷出來的（見 reservations.effective_status）
+    "missed": "逾期未使用",
 }
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 

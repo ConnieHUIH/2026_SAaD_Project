@@ -81,14 +81,29 @@ def fetch_row(conn, order_no):
     return row
 
 
+def effective_status(row, now):
+    """
+    資料庫存的狀態 + 現在時間 → 給使用者看的狀態。
+    已付款、但預約時段結束都沒來寄物 → missed（逾期未使用）：歸到歷史紀錄、櫃位釋出、不能取消。
+    （不另外寫回資料庫，避免改資料表結構；首頁空位的計算本來就不會把這種訂單算進去）
+    """
+    if row["status"] == "paid" and parse(row["end_time"]) <= now:
+        return "missed"
+    return row["status"]
+
+
 def to_detail(row):
     """資料庫的一筆訂單 → API 回傳格式。"""
     start, end = parse(row["start_time"]), parse(row["end_time"])
-    show_code = row["status"] in ("paid", "in_use")   # 密碼只在可以開櫃時回傳
+    now = now_dt()
+    status = effective_status(row, now)
+    show_code = status in ("paid", "in_use")   # 密碼只在可以開櫃時回傳
     return {
         "orderNo": row["order_no"],
-        "status": row["status"],
-        "statusText": STATUS_TEXT[row["status"]],
+        "status": status,
+        "statusText": STATUS_TEXT[status],
+        # 使用中但已超過結束時間（東西還在櫃子裡）：留在進行中，前端提醒盡快取件
+        "overdue": row["status"] == "in_use" and end <= now,
         "station": {"id": row["station_id"], "name": row["station_name"]},
         "zone": {"name": row["zone_name"], "location": row["zone_location"]},
         "locker": {"id": row["locker_id"], "code": row["locker_code"],
@@ -284,6 +299,8 @@ def cancel_reservation(order_no: str):
         row = fetch_row(conn, order_no)
         if row["status"] == "in_use":
             raise HTTPException(status_code=409, detail="已經放入物品，請先開櫃取件")
+        if effective_status(row, now) == "missed":
+            raise HTTPException(status_code=409, detail="預約時段已結束，不能取消")
         if row["status"] not in ("pending_payment", "paid"):
             raise HTTPException(status_code=409,
                                 detail=f"這筆訂單目前是「{STATUS_TEXT[row['status']]}」，不能取消")
