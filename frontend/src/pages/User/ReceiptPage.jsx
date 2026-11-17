@@ -6,6 +6,12 @@ import WarningIcon from '../../components/ui/ReceiptPage/WarningIcon'
 import PaymentModal from '../../components/ui/ReceiptPage/PaymentModal'
 import './ReceiptPage.css'
 
+const PAY_CODE = {
+  linepay: 'linePay', '悠遊付': 'easyWallet', '台灣Pay': 'taiwanPay',
+  '微信支付': 'wechatPay', '支付寶': 'alipay', 'Pi錢包': 'piWallet',
+  '橘子支付': 'gamaPay', '歐付寶': 'allPay', '全盈+PAY': 'pxPayPlus'
+}
+
 export default function ReceiptPage() {
   const navigate = useNavigate()
   const [selectedPay, setSelectedPay] = useState('linepay')
@@ -60,13 +66,23 @@ export default function ReceiptPage() {
     }, 1200)
   }
 
-  const handleCompletePayment = () => {
+  const handleCompletePayment = async () => {
     setIsProcessing(true)
-    setTimeout(() => {
-      setIsProcessing(false)
+    try {
+      const res = await fetch(`/api/reservations/${order.orderNo}/pay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentMethod: PAY_CODE[selectedPay] })
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.detail || '付款失敗')
       setIsModalOpen(false)
-      navigate('/confirmed', { state: { order, payMethod: selectedPay } })
-    }, 2000)
+      navigate('/confirmed', { state: { order: data, payMethod: selectedPay } })
+    } catch (err) {
+      alert(err.message)
+    } finally {
+      setIsProcessing(false)
+    }
   }
 
   return (
