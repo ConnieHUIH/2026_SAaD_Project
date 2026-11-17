@@ -65,7 +65,7 @@ export default function ReceiptPage() {
     setTimeout(() => {
       setIsProcessing(false)
       setIsModalOpen(false)
-      navigate('/confirmed', { state: { payMethod: selectedPay } })
+      navigate('/confirmed', { state: { order, payMethod: selectedPay } })
     }, 2000)
   }
 
@@ -99,7 +99,7 @@ export default function ReceiptPage() {
             </div>
           </div>
 
-          {/* 內容明細區（統一包在 receipt-body 內，改用 p 標籤精簡結構） */}
+          {/* 內容明細區 */}
           <div className="receipt-body">
             <p className="receipt-row">
               <span className="receipt-label">站點</span>
@@ -137,7 +137,7 @@ export default function ReceiptPage() {
                 <span className="price-amount">${order.amount}</span>
               </p>
               <p className="price-desc">
-                目前不會扣款,僅綁定付款方式,租借時間開始後依全額自動扣款。
+                目前不會扣款,僅綁定付款方式。
               </p>
             </div>
 

@@ -9,7 +9,7 @@
 - `/` → 首頁 / 地圖頁 (`HomePage`)
 - `/rent/:storeId` → 櫃位選擇與租借頁 (`RentPage`)
 - `/receipt` → 預約憑證/結帳頁 (`ReceiptPage`)
-- `/payment` → 付款頁面 (`PaymentPage`) // =>改成跳出 Modal 浮在 ReceiptPage
+- `/payment` → 付款頁面 (`PaymentPage`) // =>改成跳出 Modal 浮在 ReceiptPage (`PaymentModal`)
 - `/confirmed` → 預約成功確認頁 (`ConfirmationPage`)
 - `/simulation` → 開櫃模擬頁 (`SimulationPage`)
 
@@ -61,9 +61,12 @@
   - [x] 底部 詳細資訊區
         src/components/ui/RentPage/DetailInfo.jsx
 
-- [ ] **4. 付款流程-ReceiptPage**（金流選項與狀態處理）(2026/11/15~11/17)
- // =>改成跳出 Modal 浮在 ReceiptPage
- 
+- [x] **4. 付款流程-ReceiptPage**（金流選項與狀態處理）(2026/11/15~11/17)
+        src/pages/ReceiptPage.jsx, src/pages/ReceiptPage.css、
+        src/ui/ReceiptPage/WarningIcon.jsx
+  - [x] 付款視窗
+        src/ui/ReceiptPage/PaymentModal.jsx, src/ui/ReceiptPage/PaymentModal.css、
+        src/ui/ReceiptPage/QRCodeDemo.jsx 
 - [ ] **5. 確認頁面** (2026/11/15~11/17)
 
 - [ ] **5. 開櫃 Modal**（模擬硬體互動）(2026/11/18~11/22)
@@ -77,7 +80,7 @@
         src\pages\AccountPage.css
 - [ ] **8. 管理者端頁面切版** (2026/11/22~11/23)
 - [ ] **9. 租借數據頁面** (2026/11/23~11/28)
-- [ ] **10. Debug**
+- [ ] **10. Debug & 防範機制**
 
 **基本資料夾**
 node_modules：第三方代碼褲

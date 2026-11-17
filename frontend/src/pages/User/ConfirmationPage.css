@@ -1,0 +1,92 @@
+.confirm-modal {
+    background-color: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(125, 166, 195, 0.25);
+    overflow: hidden;
+    color: var(--text);
+}
+
+/* 頂部標題區 */
+.confirm-header {
+    background-color: var(--inner-modal-bg);
+    color: var(--text);
+    padding: 20px 24px;
+    text-align: center;
+    gap: 12px;
+}
+
+.confirm-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background-color: #89c37d;
+    color: #fff;
+    font-size: 26px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 12px;
+    box-shadow: 0 5px 12px #89c37db2;
+}
+
+/* 提醒區塊 */
+.remind-box {
+    background-color: color-mix(in srgb, #7da6c3 12%, var(--card-bg));
+    border: 1.5px solid #7da6c3;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 24px;
+    font-size: 12px;
+    display: flex;
+    align-items: flex-start;   /* 圖示對齊第一行(左上) */
+    gap: 12px; /* 圖示與文字的間距 */
+    color: var(--text-muted);
+}
+
+.remind-icon {
+    flex-shrink: 0; /* 文字多時不要把圖示壓扁 */
+}
+
+.remind-text {
+    margin: 0;
+    text-align: left;
+    line-height: 1.5;
+}
+
+/* 按鈕 */
+.check-rent-btn {
+    width: 100%;
+    margin-top: 4px;
+    height: 46px;
+    font-size: 16px;
+    font-weight: bold;
+    border: none;
+    border-radius: 8px;
+    background-color: #7da6c3;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(125, 166, 195, 0.4);
+    transition: background-color 0.2s ease;
+}
+
+.check-rent-btn:hover {
+    background-color: #7da6c3;
+}
+
+.back-home-btn {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    background-color: transparent;
+    color: var(--text-muted);
+    font-weight: bold;
+    font-size: 14px;
+    border: 1.5px solid var(--border);
+    cursor: pointer
+}
+
+.back-home-btn:hover {
+    background-color: transparent;
+}
