@@ -9,6 +9,7 @@ import ZoneTab from '../../components/ui/RentPage/ZoneTab'
 import LockerGrid from '../../components/ui/RentPage/LockerGrid'
 import { LOCKER_LAYOUTS } from '../../data/lockerslayout'
 import DetailInfo from '../../components/ui/RentPage/DetailInfo'
+import { authHeader } from '../../utils/auth'
 
 const HEADER_HEIGHT = 80
 
@@ -47,6 +48,10 @@ export default function RentPage() {
   const navigate = useNavigate()
   const store = getStoreById(storeId)
 
+  const isLoggedIn = Boolean(authHeader().Authorization)
+  const handleLogin = () => {
+    navigate('/login', { state: { from: `/rent/${storeId}` } })
+  }  
   const [mode, setMode] = useState('hourly')      // 'hourly' 小時制 | 'daily' 日租
   const [range, setRange] = useState(hourlyRange)
   const [zones, setZones] = useState([])          // 後端回傳的逐格資料
@@ -54,6 +59,10 @@ export default function RentPage() {
   const [bookError, setBookError] = useState('')
   const [zoneIndex, setZoneIndex] = useState(0)
   const [selectedLocker, setSelectedLocker] = useState(null)
+
+  useEffect(() => {
+  window.scrollTo(0, 0)
+  }, [storeId])
 
   // 時段改變 → 重新向後端要每格能不能租
   useEffect(() => {
@@ -98,7 +107,7 @@ export default function RentPage() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(token && { Authorization: `Bearer ${token}` })
+        ...authHeader()
       },
       body: JSON.stringify({
         lockerId: selectedLocker.id,
@@ -220,6 +229,8 @@ export default function RentPage() {
             range={range}
             mode={mode}
             error={bookError}
+            isLoggedIn={isLoggedIn}
+            onLogin={handleLogin}
             onConfirm={handleConfirm}
           />
         </div>
