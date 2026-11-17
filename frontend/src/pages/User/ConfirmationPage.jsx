@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
 import StepBar from '../../components/ui/StepBar'
-import QRCodeDemo from '../../components/ui/ReceiptPage/QRCodeDemo'
+import QRCodeDemo, { DEMO_URL_CONFIRM, DEMO_URL_LOCKER_OPEN } from '../../components/ui/ReceiptPage/QRCodeDemo'
 import './ConfirmationPage.css'
 
 export default function ConfirmationPage() {
@@ -38,7 +38,8 @@ export default function ConfirmationPage() {
   const fmt = (s) => s.replace('T', ' ').slice(0, 16)
   const sizeLabel = order.locker.size === 'large' ? 'L' : 'S'
   const mode = order.billableHours >= 24 ? '日租' : '小時制'
-    
+  const endMs = new Date(order.end).getTime()
+  
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
       
@@ -84,7 +85,8 @@ export default function ConfirmationPage() {
               {/* 模擬 QR Code 區塊 */}
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
                   <QRCodeDemo
-                    isExpired={['completed', 'cancelled', 'expired'].includes(order.status)}
+                    value={DEMO_URL_LOCKER_OPEN} 
+                    isExpired={['completed', 'cancelled', 'expired'].includes(order.status) || now > endMs}
                     isInactive={now < new Date(order.start).getTime()}
                     inactiveText={`${order.start.replace('T', ' ').slice(0, 16)}\n生效`}
                   />
