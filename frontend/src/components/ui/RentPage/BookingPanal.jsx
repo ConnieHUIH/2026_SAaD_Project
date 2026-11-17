@@ -1,5 +1,6 @@
 import './BookingPanal.css'
 import { PRICE_PER_HOUR, billableHours, calcAmount } from '../../../utils/pricing'
+import { login, register } from '../../utils/auth';
 
 const fmt = (s) => s.replace('T', ' ')
 
@@ -7,6 +8,7 @@ export default function BookingPanel({ top, selectedLocker, zoneName, range, mod
   const size = selectedLocker?.size
   const hours = selectedLocker ? billableHours(range.start, range.end) : 0
   const amount = selectedLocker ? calcAmount(size, range.start, range.end) : 0
+  const isLogin = mode === 'login';
 
   return (
     <aside onClick={(e) => e.stopPropagation()} className="panal-design" 

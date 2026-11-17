@@ -3,7 +3,6 @@ import HomePage from './pages/User/HomePage'
 import RentPage from './pages/User/RentPage'
 import ReceiptPage from './pages/User/ReceiptPage'
 import ConfirmationPage from './pages/User/ConfirmationPage'
-import PaymentPage from './pages/User/PaymentPage'
 import SimulationPage from './pages/User/SimulationPage'
 import './App.css'
 import AuthPage from './pages/User/AuthPage';
@@ -18,7 +17,6 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/rent/:storeId" element={<RentPage />} />
         <Route path="/receipt" element={<ReceiptPage />} />
-        <Route path="/payment" element={<PaymentPage />} />
         <Route path="/confirmed" element={<ConfirmationPage />} />
         <Route path="/simulation" element={<SimulationPage />} />
         {/* key 不同:登入、註冊切換時表單會重新開始 */}
