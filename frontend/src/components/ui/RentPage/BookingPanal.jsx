@@ -1,14 +1,12 @@
 import './BookingPanal.css'
 import { PRICE_PER_HOUR, billableHours, calcAmount } from '../../../utils/pricing'
-import { login, register } from '../../utils/auth';
 
 const fmt = (s) => s.replace('T', ' ')
 
-export default function BookingPanel({ top, selectedLocker, zoneName, range, mode, error, onConfirm }) {
+export default function BookingPanel({ top, selectedLocker, zoneName, range, mode, error, isLoggedIn, onLogin, onConfirm }) {
   const size = selectedLocker?.size
   const hours = selectedLocker ? billableHours(range.start, range.end) : 0
   const amount = selectedLocker ? calcAmount(size, range.start, range.end) : 0
-  const isLogin = mode === 'login';
 
   return (
     <aside onClick={(e) => e.stopPropagation()} className="panal-design" 
@@ -92,7 +90,12 @@ export default function BookingPanel({ top, selectedLocker, zoneName, range, mod
         費率：大櫃 (L) ${PRICE_PER_HOUR.large}/小時、小櫃 (S) ${PRICE_PER_HOUR.small}/小時
       </p>
       {/* 按鈕 */}
-      <button className="rent-btn" disabled={!selectedLocker} onClick={onConfirm}>確認預訂</button>
+      <button className="rent-btn" 
+        disabled={!selectedLocker} 
+        onClick={isLoggedIn ? onConfirm : onLogin}>
+          {isLoggedIn ? '確認預訂' : '登入後預約'}
+      </button>
+      
     </aside>
   )
 }
