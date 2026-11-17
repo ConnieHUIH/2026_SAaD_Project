@@ -114,32 +114,55 @@
   color: #ea7c1c;
 }
 
-/* 開櫃密碼 */
-.order-code {
+/* 開櫃憑證:左邊 QR Code、右邊密碼 */
+.order-pass {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 24px;
   padding: 14px 18px;
   border-radius: 10px;
   background-color: var(--bg);
   border: 1px dashed #7da6c3;
 }
 
-.order-code span {
+.order-pass-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.order-pass-info span {
   font-size: 15px;
   color: var(--text-muted);
 }
 
-.order-code strong {
-  font-size: 26px;
+.order-pass-info strong {
+  font-size: 28px;
   letter-spacing: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #7da6c3;
 }
 
+.order-pass-info p {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 520px) {
+  .order-pass {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
 .order-note {
   font-size: 14px;
   color: #b8860b;
+}
+
+.order-note.is-overdue {
+  color: #ea7c1c;
+  font-weight: 600;
 }
 
 .order-footer {

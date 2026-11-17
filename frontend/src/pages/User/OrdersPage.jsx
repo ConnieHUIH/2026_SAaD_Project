@@ -3,11 +3,15 @@ import { useNavigate } from 'react-router-dom'
 import TopBar from '../../components/ui/homepage/TopBar'
 import { apiRequest } from '../../utils/auth'
 import useRequireLogin from '../../utils/useRequireLogin'
+import QRCodeDemo, { DEMO_URL_LOCKER_OPEN } from '../../components/ui/ReceiptPage/QRCodeDemo'
 import './AccountPages.css'
 import './OrdersPage.css'
 
 // 「進行中」分頁包含的狀態,其他都算歷史紀錄
+// (已付款但時段結束都沒來用的訂單,後端會回傳 missed「逾期未使用」,自動歸到歷史紀錄)
 const ACTIVE_STATUSES = ['pending_payment', 'paid', 'in_use']
+
+const REFRESH_MS = 30 * 1000 // 每 30 秒重新整理一次
 
 // 狀態標籤顏色(和首頁的狀態色同一組)
 const STATUS_COLORS = {
@@ -18,6 +22,7 @@ const STATUS_COLORS = {
   moved: '#ea7c1c',
   cancelled: '#adb5bd',
   expired: '#adb5bd',
+  missed: '#adb5bd',
 }
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
@@ -43,6 +48,16 @@ export default function OrdersPage() {
   const [confirming, setConfirming] = useState(null) // 正在確認取消的訂單編號
   const [busy, setBusy] = useState(false)
   const [reloadKey, setReloadKey] = useState(0) // 加 1 就會重新抓一次訂單
+  const [now, setNow] = useState(() => Date.now())
+
+  // 定時更新:時段結束的訂單會移到歷史紀錄,QR Code 到開始時間會自動生效
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now())
+      setReloadKey((k) => k + 1)
+    }, REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [])
 
   // 登入確認後抓「我的預約」
   useEffect(() => {
@@ -113,6 +128,7 @@ export default function OrdersPage() {
             <OrderCard
               key={order.orderNo}
               order={order}
+              now={now}
               confirming={confirming === order.orderNo}
               busy={busy}
               onAskCancel={() => setConfirming(order.orderNo)}
@@ -127,9 +143,10 @@ export default function OrdersPage() {
 }
 
 // 一筆訂單的卡片
-function OrderCard({ order, confirming, busy, onAskCancel, onKeep, onCancel }) {
+function OrderCard({ order, now, confirming, busy, onAskCancel, onKeep, onCancel }) {
   const canCancel = order.status === 'pending_payment' || order.status === 'paid'
   const total = order.amount + order.extraAmount
+  const start = new Date(order.start)
 
   return (
     <article className="account-card order-card"
@@ -158,12 +175,28 @@ function OrderCard({ order, confirming, busy, onAskCancel, onKeep, onCancel }) {
         </div>
       </dl>
 
-      {/* 已付款、使用中才有開櫃密碼 */}
+      {/* 已付款、使用中:開櫃憑證(QR Code + 密碼),和確認頁用同一個 QR Code 元件 */}
       {order.accessCode && (
-        <div className="order-code">
-          <span>開櫃密碼</span>
-          <strong>{order.accessCode}</strong>
+        <div className="order-pass">
+          <QRCodeDemo
+            value={DEMO_URL_LOCKER_OPEN}
+            size={112}
+            isInactive={now < start.getTime()}
+            inactiveText={`${formatDay(start)}\n${formatTime(start)} 生效`}
+          />
+          <div className="order-pass-info">
+            <span>開櫃密碼</span>
+            <strong>{order.accessCode}</strong>
+            <p>到櫃位現場掃描 QR Code 或輸入密碼開櫃</p>
+          </div>
         </div>
+      )}
+
+      {/* 已寄物但超過結束時間:東西還在櫃子裡,留在進行中提醒取件 */}
+      {order.overdue && (
+        <p className="order-note is-overdue">
+          已超過預約結束時間，請盡快取件；取件時會依逾時時數加收費用
+        </p>
       )}
 
       {order.status === 'pending_payment' && order.holdExpiresAt && (
