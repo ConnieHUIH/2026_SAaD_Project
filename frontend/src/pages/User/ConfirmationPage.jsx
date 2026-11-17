@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
 import StepBar from '../../components/ui/StepBar'
@@ -14,6 +14,12 @@ export default function ConfirmationPage() {
 
   useEffect(() => {
     window.scrollTo(0, 0)
+  }, [])
+
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000)
+    return () => clearInterval(t)
   }, [])
 
   if (!order) {
@@ -32,7 +38,7 @@ export default function ConfirmationPage() {
   const fmt = (s) => s.replace('T', ' ').slice(0, 16)
   const sizeLabel = order.locker.size === 'large' ? 'L' : 'S'
   const mode = order.billableHours >= 24 ? '日租' : '小時制'
-
+    
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
       
@@ -76,20 +82,12 @@ export default function ConfirmationPage() {
               </div>
 
               {/* 模擬 QR Code 區塊 */}
-              <div style={{
-                width: '150px',
-                height: '150px',
-                backgroundColor: '#fff',
-                border: '1.5px solid var(--border)',
-                borderRadius: '10px',
-                margin: '0 auto 12px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
-              }}>
-                <span><QRCodeDemo /></span>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
+                  <QRCodeDemo
+                    isExpired={['completed', 'cancelled', 'expired'].includes(order.status)}
+                    isInactive={now < new Date(order.start).getTime()}
+                    inactiveText={`${order.start.replace('T', ' ').slice(0, 16)}\n生效`}
+                  />
               </div>
 
               <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '4px' }}>
@@ -101,7 +99,7 @@ export default function ConfirmationPage() {
                 letterSpacing: '4px',
                 color: 'var(--text)'
               }}>
-                8492-16 (fixed待修)
+                {order.accessCode ?? '付款後產生'}
               </div>
             </div>
 

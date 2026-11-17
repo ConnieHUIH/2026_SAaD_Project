@@ -2,8 +2,8 @@ import { QRCodeSVG } from 'qrcode.react'
 
 const urldemo = 'https://raw.githubusercontent.com/ConnieHUIH/2026-saad-demo-assets/main/demo/demo-comfirm.jpg'
 
-// isExpired: 已失效(取件完成、取消、過期)→ 整個 QR Code 暗掉並蓋上遮罩
-// isInactive: 尚未生效(租期還沒開始)→ 變灰但不是失效,文字可自訂
+// isExpired: 已"失效"(取件完成、取消、過期)
+// isInactive: 尚未生效(租期還沒開始、未失效)
 export default function QRCodeDemo({
   value = urldemo,
   size = 128,
@@ -24,7 +24,7 @@ export default function QRCodeDemo({
     }}>
       {/* 失效或未生效時:變暗、變灰、不可掃 */}
       <div style={{
-        filter: disabled ? 'grayscale(1) brightness(0.6)' : 'none',
+        filter: disabled ? 'grayscale(1) brightness(0.5)' : 'none',
         opacity: disabled ? 0.5 : 1,
         transition: 'all 0.2s'
       }}>
@@ -45,6 +45,7 @@ export default function QRCodeDemo({
           alignItems: 'center',
           justifyContent: 'center',
           textAlign: 'center',
+          whiteSpace: 'pre-line',  // 讓 \n 變成換行
           padding: '8px',
           fontWeight: 'bold',
           fontSize: '14px',
@@ -52,7 +53,7 @@ export default function QRCodeDemo({
           backgroundColor: 'rgba(255, 255, 255, 0.7)',
           borderRadius: '8px'
         }}>
-          {isExpired ? '已失效 / 過期' : inactiveText}
+          {isExpired ? '已逾期失效' : inactiveText}
         </div>
       )}
     </div>
