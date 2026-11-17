@@ -59,7 +59,7 @@
 
 /* 價格計算區塊 */
 .price-calc-box {
-  background-color: color-mix(in srgb, var(--map-bg) 40%, transparent);
+  background-color: var(--map-bg, #f8f9fa); /*color-mix(in srgb, var(--map-bg) 40%, transparent);*/
   border: 1px solid #7da6c3;
   border-radius: 10px;
   padding: 16px;

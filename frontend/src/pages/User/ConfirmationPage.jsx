@@ -2,17 +2,36 @@ import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
 import StepBar from '../../components/ui/StepBar'
+import QRCodeDemo from '../../components/ui/ReceiptPage/QRCodeDemo'
+import './ConfirmationPage.css'
 
 export default function ConfirmationPage() {
   const navigate = useNavigate()
-  const location = useLocation()
-
-  // 接收從 ReceiptPage 傳來的支付方式，若直接進入則預設顯示
-  const payMethod = location.state?.payMethod || 'LINE Pay'
+  const { state } = useLocation()
+  
+  const order = state?.order  
+  const payMethod = state?.payMethod || 'LINE Pay'
 
   useEffect(() => {
     window.scrollTo(0, 0)
-   }, [])
+  }, [])
+
+  if (!order) {
+    return (
+      <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
+        <InnerPageTopBar />
+        <main style={{ maxWidth: '520px', margin: '40px auto', padding: '0 20px', textAlign: 'center' }}>
+          <p style={{ marginBottom: '16px' }}>找不到預約訂單資料，請重新預約。</p>
+          <button className="pay-btn" onClick={() => navigate('/')}>回到首頁</button>
+        </main>
+      </div>
+    )
+  }
+
+  // 與 ReceiptPage 保持一致的格式化邏輯
+  const fmt = (s) => s.replace('T', ' ').slice(0, 16)
+  const sizeLabel = order.locker.size === 'large' ? 'L' : 'S'
+  const mode = order.billableHours >= 24 ? '日租' : '小時制'
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
@@ -23,62 +42,37 @@ export default function ConfirmationPage() {
       {/* 2. 5 步驟進度條（推進至步驟 5：預約成功） */}
       <StepBar currentStep={5} />
 
-      {/* 3. 中間預約成功主卡片（沿用 ReceiptPage 置中卡片與藍色陰影） */}
+      {/* 3. 中間預約成功主卡片 */}
       <main style={{ maxWidth: '520px', margin: '40px auto', padding: '0 20px 60px' }}>
-        <div style={{
-          backgroundColor: 'var(--card-bg)',
-          border: '1.5px solid var(--border)',
-          borderRadius: '16px',
-          boxShadow: '0 8px 24px rgba(125, 166, 195, 0.25)',
-          overflow: 'hidden',
-          color: 'var(--text)'
-        }}>
+        <div className='confirm-modal'>
           
-          {/* 頂部狀態標題區（保留深色質感並加上成功勾選標誌） */}
-          <div style={{
-            backgroundColor: '#1a1a1a',
-            color: '#fff',
-            padding: '24px',
-            textAlign: 'center'
-          }}>
-            <div style={{
-              width: '52px',
-              height: '52px',
-              borderRadius: '50%',
-              backgroundColor: '#7da6c3',
-              color: '#fff',
-              fontSize: '26px',
-              fontWeight: 'bold',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 12px',
-              boxShadow: '0 4px 12px rgba(125, 166, 195, 0.45)'
-            }}>
+          {/* 頂部狀態標題區 */}
+          <div className='confirm-header'>
+            <div className='confirm-icon'>
               ✓
             </div>
             <div style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '4px' }}>
-              預約成功！Booking Confirmed
+              預約成功！
             </div>
-            <div style={{ fontSize: '13px', color: '#aaa' }}>
-              訂單編號 #87883FC8 · 已透過 {payMethod} 完成授權
+            <div style={{ fontSize: '12px', color: 'var(--text)' }}>
+              訂單編號 {order.orderNo} · 已透過 {payMethod} 完成授權。
             </div>
           </div>
 
           {/* 內容區 */}
           <div style={{ padding: '24px' }}>
 
-            {/* 現場開箱憑證區（QR Code + 備用密碼） */}
+            {/* 現場開箱憑證區 */}
             <div style={{
               backgroundColor: 'var(--map-bg, #f8f9fa)',
-              border: '1.5px dashed #7da6c3',
+              border: '1.5px solid #7da6c3',
               borderRadius: '12px',
               padding: '20px',
               textAlign: 'center',
               marginBottom: '24px'
             }}>
               <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#7da6c3', marginBottom: '12px' }}>
-                現場取件 / 開箱憑證
+                現場開關櫃 QR Code 憑證
               </div>
 
               {/* 模擬 QR Code 區塊 */}
@@ -95,12 +89,11 @@ export default function ConfirmationPage() {
                 justifyContent: 'center',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
               }}>
-                <span style={{ fontSize: '36px' }}>🔲</span>
-                <span style={{ fontSize: '11px', color: '#888', marginTop: '4px' }}>SCAN AT KIOSK</span>
+                <span><QRCodeDemo /></span>
               </div>
 
               <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '4px' }}>
-                現場備用開箱密碼
+                現場開關櫃密碼
               </div>
               <div style={{
                 fontSize: '22px',
@@ -108,31 +101,31 @@ export default function ConfirmationPage() {
                 letterSpacing: '4px',
                 color: 'var(--text)'
               }}>
-                8492-16
+                8492-16 (fixed待修)
               </div>
             </div>
 
-            {/* 預約明細摘要（維持與 ReceiptPage 一致的左右對齊排版） */}
+            {/* 預約明細摘要 */}
             <div style={{ marginBottom: '20px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', fontSize: '15px' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Station</span>
-                <span style={{ fontWeight: 'bold' }}>松山機場站</span>
+                <span style={{ color: 'var(--text-muted)' }}>站點</span>
+                <span>{order.station.name}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', fontSize: '15px' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Locker</span>
-                <span style={{ fontWeight: 'bold' }}>M1 · Medium</span>
+                <span style={{ color: 'var(--text-muted)' }}>櫃位</span>
+                <span>{order.zone.name} · {order.locker.code} ({order.locker.sizeName} {sizeLabel})</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', fontSize: '15px' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Rental type</span>
-                <span style={{ fontWeight: 'bold' }}>Daily</span>
+                <span style={{ color: 'var(--text-muted)' }}>計費方式</span>
+                <span>{mode}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', fontSize: '15px' }}>
-                <span style={{ color: 'var(--text-muted)' }}>From</span>
-                <span>2026-11-15</span>
+                <span style={{ color: 'var(--text-muted)' }}>開始</span>
+                <span>{fmt(order.start)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', fontSize: '15px' }}>
-                <span style={{ color: 'var(--text-muted)' }}>Until</span>
-                <span>2026-11-15</span>
+                <span style={{ color: 'var(--text-muted)' }}>結束</span>
+                <span>{fmt(order.end)}</span>
               </div>
               <div style={{
                 display: 'flex',
@@ -142,58 +135,33 @@ export default function ConfirmationPage() {
                 fontSize: '15px'
               }}>
                 <span style={{ color: 'var(--text-muted)' }}>授權金額 ({payMethod})</span>
-                <span style={{ fontWeight: 'bold', color: '#7da6c3', fontSize: '16px' }}>$28.00</span>
+                <span style={{ fontWeight: 'bold', color: '#7da6c3', fontSize: '16px' }}>${order.amount}</span>
               </div>
             </div>
 
             {/* 貼心提醒框 */}
-            <div style={{
-              backgroundColor: 'color-mix(in srgb, #7da6c3 12%, var(--card-bg))',
-              border: '1px solid #7da6c3',
-              borderRadius: '10px',
-              padding: '12px 16px',
-              marginBottom: '24px',
-              fontSize: '12px',
-              color: 'var(--text-muted)',
-              lineHeight: '1.5'
-            }}>
-              💡 <strong>使用提醒：</strong>抵達站點後，請於中控螢幕點選「線上預約取件」並掃描上方 QR Code 或輸入開箱密碼。您隨時可至「會員專區 ＞ 我的預約」查看此憑證。
+            <div className="remind-box">
+              <svg
+                className="remind-icon"
+                width="30"
+                height="30"
+                viewBox="0 0 24 24"
+                fill="#e6b421"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path d="M10.0512 15.75L9.51642 14.2768L9.18821 14.0137C8.15637 13.1865 7.5 11.9204 7.5 10.5C7.5 8.01472 9.51472 6 12 6C14.4853 6 16.5 8.01472 16.5 10.5C16.5 11.9204 15.8436 13.1865 14.8118 14.0137L14.4836 14.2768L13.9488 15.75H10.0512ZM9 17.25H15L15.75 15.184C17.1217 14.0844 18 12.3948 18 10.5C18 7.18629 15.3137 4.5 12 4.5C8.68629 4.5 6 7.18629 6 10.5C6 12.3948 6.87831 14.0844 8.25 15.184L9 17.25ZM14.25 19.5V18H9.75V19.5H14.25Z" />
+              </svg>
+              <p className="remind-text">
+                使用提醒：抵達站點後，請於中控螢幕點選「線上預約取件」並掃描上方 QR Code 或輸入開箱密碼。您隨時可至「會員專區 ＞ 我的預約」查看此憑證。
+              </p>
             </div>
 
             {/* 底部操作按鈕群 */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <button
-                onClick={() => navigate('/profile')} // 依你的會員/訂單頁面路由調整
-                style={{
-                  width: '100%',
-                  padding: '14px',
-                  borderRadius: '10px',
-                  backgroundColor: 'var(--button-bg, #7da6c3)',
-                  color: '#fff',
-                  fontWeight: 'bold',
-                  fontSize: '16px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 12px rgba(125, 166, 195, 0.4)'
-                }}
-              >
+              <button className='check-rent-btn' onClick={() => navigate('/orders')}>
                 查看我的預約訂單
               </button>
-
-              <button
-                onClick={() => navigate('/')}
-                style={{
-                  width: '100%',
-                  padding: '12px',
-                  borderRadius: '10px',
-                  backgroundColor: 'transparent',
-                  color: 'var(--text-muted)',
-                  fontWeight: 'bold',
-                  fontSize: '14px',
-                  border: '1.5px solid var(--border)',
-                  cursor: 'pointer'
-                }}
-              >
+              <button className='back-home-btn' onClick={() => navigate('/')}>
                 返回首頁
               </button>
             </div>
