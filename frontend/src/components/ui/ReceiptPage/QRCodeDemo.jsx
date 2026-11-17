@@ -8,7 +8,7 @@ export const DEMO_URL_LOCKER_OPEN = 'https://raw.githubusercontent.com/ConnieHUI
 // isInactive: 尚未生效(租期還沒開始、未失效)
 export default function QRCodeDemo({
   value = DEMO_URL_CONFIRM,
-  size = 128,
+  size = 180,
   isExpired = false,
   isInactive = false,
   inactiveText = '租借開始後生效'
@@ -19,7 +19,7 @@ export default function QRCodeDemo({
     // 遮罩蓋住 QR Code
     <div style={{
       position: 'relative',
-      display: 'inline-block',
+      display: 'block',
       padding: '16px',
       background: '#fff',
       borderRadius: '8px'
@@ -28,7 +28,8 @@ export default function QRCodeDemo({
       <div style={{
         filter: disabled ? 'grayscale(1) brightness(0.5)' : 'none',
         opacity: disabled ? 0.5 : 1,
-        transition: 'all 0.2s'
+        transition: 'all 0.2s',
+        lineHeight: '0px'
       }}>
         <QRCodeSVG
           value={value}
