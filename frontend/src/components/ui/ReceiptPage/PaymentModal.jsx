@@ -1,4 +1,4 @@
-import QRCodeDemo from './QRCodeDemo'
+import QRCodeDemo, { DEMO_URL_CONFIRM, DEMO_URL_LOCKER_OPEN } from './QRCodeDemo'
 import './PaymentModal.css'
 
 export default function PaymentModal({
@@ -40,7 +40,7 @@ export default function PaymentModal({
                   請打開 {selectedPay} App 掃描下方 QR Code，或點擊下方按鈕模擬完成付款。
                 </p>
 
-                <div className="pay-qr"><QRCodeDemo /></div>
+                <div className="pay-qr"><QRCodeDemo value={DEMO_URL_CONFIRM} size={140} /></div>
 
                 <p className="pay-amount">
                   應付金額：<span className="pay-amount-value">${amount} NTD</span>
