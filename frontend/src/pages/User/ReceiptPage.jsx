@@ -4,6 +4,7 @@ import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
 import StepBar from '../../components/ui/StepBar'
 import WarningIcon from '../../components/ui/ReceiptPage/WarningIcon'
 import PaymentModal from '../../components/ui/ReceiptPage/PaymentModal'
+import PaymentTimer from '../../components/ui/PaymentTimer'
 import './ReceiptPage.css'
 
 const PAY_CODE = {
@@ -16,17 +17,41 @@ export default function ReceiptPage() {
   const navigate = useNavigate()
   const [selectedPay, setSelectedPay] = useState('linepay')
   const { state } = useLocation()
-  const order = state?.order   // 沒有 = 直接輸入網址或重新整理進來
+  const order = state?.order
 
-  // 互動狀態控制(Hook 要放在 early return 之前)
   const [isOverlayVisible, setIsOverlayVisible] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
+
+  const [deadline] = useState(() =>
+    order?.expiresAt ? new Date(order.expiresAt).getTime() : Date.now() + 10 * 60 * 1000
+  )
+  const [secondsLeft, setSecondsLeft] = useState(() =>
+    Math.max(0, Math.floor((deadline - Date.now()) / 1000))
+  )
 
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [])
 
+  useEffect(() => {
+    if (!order || isProcessing) return
+
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, Math.floor((deadline - Date.now()) / 1000))
+      setSecondsLeft(remaining)
+
+      if (remaining === 0) {
+        clearInterval(timer)
+        alert('付款逾時（超過 10 分鐘），系統已自動釋放該櫃位，請重新預約。')
+        navigate(-1)
+      }
+    }, 1000)
+
+    return () => clearInterval(timer)
+  }, [order, deadline, isProcessing, navigate])
+
+  // Early return 放在所有 Hooks 之後
   if (!order) {
     return (
       <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
@@ -43,7 +68,6 @@ export default function ReceiptPage() {
   const sizeLabel = order.locker.size === 'large' ? 'L' : 'S'
   const mode = order.billableHours >= 24 ? '日租' : '小時制'
 
-  // 支付方式清單
   const paymentMethods = [
     { id: '現金支付', name: '現金支付', available: false },
     { id: '悠遊付', name: '悠遊付 EasyWallet', available: true },
@@ -89,29 +113,33 @@ export default function ReceiptPage() {
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)', position: 'relative' }}>
       <InnerPageTopBar />
       <StepBar currentStep={3} />
+      <div style={{ display: 'flex', justifyContent: 'center', marginTop: '8px' }}>
+        <PaymentTimer secondsLeft={secondsLeft} />
+      </div>
 
-      <main style={{ maxWidth: '520px', margin: '40px auto', padding: '0 20px 60px' }}>
+      <main style={{ maxWidth: '520px', margin: '15px auto 40px', padding: '0 20px 60px' }}>
         <div className="receipt-modal">
           
           {/* 頂部標題區 */}
           <div className="receipt-header">
 
-            {/* ICON */}
-            <div className="receipt-icon">
-              <svg 
-                width="20" 
-                height="20" 
-                viewBox="0 0 28 32" 
-                fill="#707070"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path d="M21 8H7C6.447 8 6 7.553 6 7C6 6.448 6.447 6 7 6H21C21.553 6 22 6.448 22 7C22 7.553 21.553 8 21 8ZM21 13.978H7C6.447 13.978 6 13.529 6 12.978C6 12.425 6.447 11.978 7 11.978H21C21.553 11.978 22 12.425 22 12.978C22 13.529 21.553 13.978 21 13.978ZM21 20H7C6.447 20 6 19.553 6 19C6 18.447 6.447 18 7 18H21C21.553 18 22 18.447 22 19C22 19.553 21.553 20 21 20ZM24 0H4C1.791 0 0 1.791 0 4V32L1.867 32L6 29L10 32L14 29L18 32L22 29L26.134 32L28 32V4C28 1.791 26.209 0 24 0Z" />
-              </svg>
-            </div>
-            {/* 標題&編號 */}
-            <div>
-              <p style={{ fontWeight: 'bold', fontSize: '20px' }}>置物櫃預約訂單</p>
-              <p style={{ fontSize: '14px' }}>訂單編號 {order.orderNo}</p>
+              {/* ICON */}
+              <div className="receipt-icon">
+                <svg 
+                  width="20" 
+                  height="20" 
+                  viewBox="0 0 28 32" 
+                  fill="#707070"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path d="M21 8H7C6.447 8 6 7.553 6 7C6 6.448 6.447 6 7 6H21C21.553 6 22 6.448 22 7C22 7.553 21.553 8 21 8ZM21 13.978H7C6.447 13.978 6 13.529 6 12.978C6 12.425 6.447 11.978 7 11.978H21C21.553 11.978 22 12.425 22 12.978C22 13.529 21.553 13.978 21 13.978ZM21 20H7C6.447 20 6 19.553 6 19C6 18.447 6.447 18 7 18H21C21.553 18 22 18.447 22 19C22 19.553 21.553 20 21 20ZM24 0H4C1.791 0 0 1.791 0 4V32L1.867 32L6 29L10 32L14 29L18 32L22 29L26.134 32L28 32V4C28 1.791 26.209 0 24 0Z" />
+                </svg>
+              </div>
+              {/* 標題&編號 */}
+              <div>
+                <p style={{ fontWeight: 'bold', fontSize: '20px' }}>置物櫃預約訂單</p>
+                <p style={{ fontSize: '14px' }}>訂單編號 {order.orderNo}</p>
+              </div>
             </div>
           </div>
 
@@ -156,7 +184,7 @@ export default function ReceiptPage() {
                 目前不會扣款,僅綁定付款方式。
               </p>
             </div>
-
+            
             {/* 支付方式選擇區 */}
             <div className="payment-section">
               <label className="payment-label">
@@ -207,16 +235,16 @@ export default function ReceiptPage() {
             </div>
           </div>
 
-        </div>
       </main>
 
-      {/* PaymentModal */}
+      {/* PaymentModal，並傳入 secondsLeft */}
       <PaymentModal
         isOverlayVisible={isOverlayVisible}
         isModalOpen={isModalOpen}
         isProcessing={isProcessing}
         selectedPay={selectedPay}
         amount={order.amount}
+        secondsLeft={secondsLeft}
         onCancel={() => setIsModalOpen(false)}
         onComplete={handleCompletePayment}
       />
