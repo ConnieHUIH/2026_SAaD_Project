@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 
 export default function ThemeToggle() {
   // 檢查目前 HTML 或是 localStorage 裡是不是 dark 模式
