@@ -144,10 +144,12 @@ export default function OrdersPage() {
 
 // 一筆訂單的卡片
 function OrderCard({ order, now, confirming, busy, onAskCancel, onKeep, onCancel }) {
+  const navigate = useNavigate()
   const canCancel = order.status === 'pending_payment' || order.status === 'paid'
   const total = order.amount + order.extraAmount
   const start = new Date(order.start)
-
+  const [showCode, setShowCode] = useState(false)
+  
   return (
     <article className="account-card order-card"
              style={{ '--status-color': STATUS_COLORS[order.status] || '#6c757d' }}>
@@ -175,23 +177,6 @@ function OrderCard({ order, now, confirming, busy, onAskCancel, onKeep, onCancel
         </div>
       </dl>
 
-      {/* 已付款、使用中:開櫃憑證(QR Code + 密碼),和確認頁用同一個 QR Code 元件 */}
-      {order.accessCode && (
-        <div className="order-pass">
-          <QRCodeDemo
-            value={DEMO_URL_LOCKER_OPEN}
-            size={112}
-            isInactive={now < start.getTime()}
-            inactiveText={`${formatDay(start)}\n${formatTime(start)} 生效`}
-          />
-          <div className="order-pass-info">
-            <span>開櫃密碼</span>
-            <strong>{order.accessCode}</strong>
-            <p>到櫃位現場掃描 QR Code 或輸入密碼開櫃</p>
-          </div>
-        </div>
-      )}
-
       {/* 已寄物但超過結束時間:東西還在櫃子裡,留在進行中提醒取件 */}
       {order.overdue && (
         <p className="order-note is-overdue">
@@ -205,21 +190,32 @@ function OrderCard({ order, now, confirming, busy, onAskCancel, onKeep, onCancel
         </p>
       )}
 
-      <div className="order-footer">
-        <span className="order-no">訂單編號 {order.orderNo}</span>
+      <div className="order-footer" style={{ justifyContent: 'flex-end' }}>
 
-        {canCancel && (confirming ? (
-          <div className="order-actions">
-            <span>確定要取消這筆預約嗎？</span>
-            <button className="btn-secondary" onClick={onKeep} disabled={busy}>先不要</button>
-            <button className="order-cancel-btn" onClick={onCancel} disabled={busy}>
-              {busy ? '取消中…' : '確定取消'}
+        <div className="order-actions">
+            {/* 改成跳轉詳情頁 */}
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => navigate(`/orders/${order.orderNo}`, { state: { order } })}
+            >
+              查看詳情 / 開櫃憑證
             </button>
-          </div>
-        ) : (
-          <button className="btn-secondary" onClick={onAskCancel}>取消預約</button>
-        ))}
+
+            {canCancel && (confirming ? (
+              <div className="order-actions">
+                <span>確定要取消這筆預約嗎？</span>
+                <button className="btn-secondary" onClick={onKeep} disabled={busy}>先不要</button>
+                <button className="order-cancel-btn" onClick={onCancel} disabled={busy}>
+                  {busy ? '取消中…' : '確定取消'}
+                </button>
+              </div>
+            ) : (
+              <button className="btn-secondary" onClick={onAskCancel}>取消預約</button>
+            ))}
+        </div>
       </div>
+
     </article>
   )
 }
