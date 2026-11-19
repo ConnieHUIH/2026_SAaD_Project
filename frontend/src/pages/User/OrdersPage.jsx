@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import TopBar from '../../components/ui/homepage/TopBar'
 import { apiRequest } from '../../utils/auth'
 import useRequireLogin from '../../utils/useRequireLogin'
-import QRCodeDemo, { DEMO_URL_LOCKER_OPEN } from '../../components/ui/ReceiptPage/QRCodeDemo'
 import './AccountPages.css'
 import './OrdersPage.css'
 
@@ -85,6 +84,18 @@ export default function OrdersPage() {
     setReloadKey((k) => k + 1)
   }
 
+  const [deleting, setDeleting] = useState(null) // 正在確認刪除的訂單編號
+
+  const deleteOrder = async (orderNo) => {
+    setBusy(true)
+    setError('')
+    const res = await apiRequest(`/api/reservations/${orderNo}`, { method: 'DELETE' })
+    setBusy(false)
+    setDeleting(null)
+    if (!res.ok) setError(res.message)
+    setReloadKey((k) => k + 1)
+  }
+
   const all = orders || []
   const activeOrders = all.filter((o) => ACTIVE_STATUSES.includes(o.status))
   const historyOrders = all.filter((o) => !ACTIVE_STATUSES.includes(o.status))
@@ -134,6 +145,10 @@ export default function OrdersPage() {
               onAskCancel={() => setConfirming(order.orderNo)}
               onKeep={() => setConfirming(null)}
               onCancel={() => cancelOrder(order.orderNo)}
+              deleting={deleting === order.orderNo}
+              onAskDelete={() => setDeleting(order.orderNo)}
+              onKeepRecord={() => setDeleting(null)}
+              onDelete={() => deleteOrder(order.orderNo)}
             />
           ))
         )}
@@ -143,13 +158,22 @@ export default function OrdersPage() {
 }
 
 // 一筆訂單的卡片
-function OrderCard({ order, now, confirming, busy, onAskCancel, onKeep, onCancel }) {
+function OrderCard({ order, now, confirming, busy, onAskCancel, onKeep, onCancel,
+                    deleting, onAskDelete, onKeepRecord, onDelete }) {
   const navigate = useNavigate()
   const canCancel = order.status === 'pending_payment' || order.status === 'paid'
-  const total = order.amount + order.extraAmount
-  const start = new Date(order.start)
-  const [showCode, setShowCode] = useState(false)
-  
+  const canDelete = order.status === 'expired' || order.status === 'cancelled'
+  const isVoid = order.status === 'expired' || order.status === 'cancelled'
+  const total = isVoid ? 0 : order.amount + order.extraAmount
+  const isPending = order.status === 'pending_payment'
+  const holdExpired = order.holdExpiresAt && new Date(order.holdExpiresAt).getTime() <= now
+
+  const detailLabel = isPending && !holdExpired
+    ? '查看詳情 / 前往付款'
+    : (order.status === 'paid' || order.status === 'in_use')
+      ? '查看詳情 / 開櫃憑證'
+      : '查看詳情'
+
   return (
     <article className="account-card order-card"
              style={{ '--status-color': STATUS_COLORS[order.status] || '#6c757d' }}>
@@ -199,8 +223,26 @@ function OrderCard({ order, now, confirming, busy, onAskCancel, onKeep, onCancel
               className="btn-secondary"
               onClick={() => navigate(`/orders/${order.orderNo}`, { state: { order } })}
             >
-              查看詳情 / 開櫃憑證
+              {detailLabel}
             </button>
+
+        {canDelete && (deleting ? (
+          <div className="order-actions">
+            <span>確定要刪除這筆紀錄嗎？</span>
+            <button className="btn-secondary" onClick={onKeepRecord} disabled={busy}>先不要</button>
+            <button className="order-cancel-btn" onClick={onDelete} disabled={busy}>
+              {busy ? '刪除中…' : '確定刪除'}
+            </button>
+          </div>
+        ) : (
+          <button className="btn-secondary" onClick={onAskDelete}>刪除紀錄</button>
+        ))}
+
+            {isPending && holdExpired && (
+              <p style={{ fontSize: '13px', color: '#d32f2f', textAlign: 'center' }}>
+                付款時間已逾時，請重新預約。
+              </p>
+            )}
 
             {canCancel && (confirming ? (
               <div className="order-actions">
