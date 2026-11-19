@@ -77,8 +77,11 @@ export default function OrderDetailPage() {
   const start = new Date(order.start)
   const now = Date.now()
   const showPass = (order.status === 'paid' || order.status === 'in_use') && order.accessCode
-  const total = (order.amount || 0) + (order.extraAmount || 0)
+  const isVoid = order.status === 'expired' || order.status === 'cancelled'
+  const total = isVoid ? 0 : (order.amount || 0) + (order.extraAmount || 0)  
   const payText = PAY_LABEL[order.paymentMethod] || order.paymentMethod || '尚未付款'
+  const isPending = order.status === 'pending_payment'
+  const holdExpired = order.holdExpiresAt && new Date(order.holdExpiresAt).getTime() <= now
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
@@ -182,7 +185,7 @@ export default function OrderDetailPage() {
                 borderTop: '1px solid var(--border)',
                 fontSize: '15px'
               }}>
-                <span style={{ color: 'var(--text-muted)' }}>租借總金額（租借開始後扣款）</span>
+                <span style={{ color: 'var(--text-muted)' }}>{isVoid ? '應付總金額' : '租借總金額（租借開始後扣款）'}</span>
                 <span style={{ fontWeight: 'bold', color: '#7da6c3', fontSize: '16px' }}>
                   NT$ {total}
                 </span>
@@ -190,13 +193,26 @@ export default function OrderDetailPage() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <button className="check-rent-btn" onClick={() => navigate('/orders')}>
-                返回預約列表
-              </button>
-              <button className="back-home-btn" onClick={() => navigate('/')}>
-                返回首頁地圖
-              </button>
+              {isPending && !holdExpired && (
+                <>
+                  <p style={{ fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center' }}>
+                    請於 {fmt(order.holdExpiresAt)} 前完成付款，逾時訂單將自動失效。
+                  </p>
+                  <button
+                    className="check-rent-btn"
+                    onClick={() => navigate('/receipt', { state: { order } })}
+                  >
+                    前往付款
+                  </button>
+                </>
+              )}
+              {isPending && holdExpired && (
+                <p style={{ fontSize: '13px', color: '#d32f2f', textAlign: 'center' }}>
+                  付款時間已逾時，請重新預約。
+                </p>
+              )}
             </div>
+
           </div>
         </div>
       </main>
