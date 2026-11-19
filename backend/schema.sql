@@ -116,10 +116,12 @@ CREATE TABLE reservations (
     deposited_at    TEXT,                     -- 實際開櫃放入物品的時間
     picked_up_at    TEXT,                     -- 實際取件時間
     extra_amount    INTEGER NOT NULL DEFAULT 0 CHECK (extra_amount >= 0),  -- 逾時取件加收的金額
+    hidden_by_user INTEGER NOT NULL DEFAULT 0 CHECK (hidden_by_user IN (0, 1)),   -- 使用者刪除紀錄(只隱藏,資料保留)
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     CHECK (end_time > start_time),
     -- 單次預約最長 24 小時（官方：存放逾 24 小時，物品會被移出）
     CHECK ((julianday(end_time) - julianday(start_time)) * 24 <= 24)
+
 );
 
 -- 查「某個櫃子在某段時間有沒有被訂」會很常用，加索引

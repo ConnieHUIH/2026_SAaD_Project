@@ -210,7 +210,7 @@ def list_my_reservations(authorization: Optional[str] = Header(None)):
     """我的預約（預約查看頁）：目前登入者的所有訂單，新的在前面。要登入。"""
     def work(conn, now):
         user = require_user(conn, authorization)
-        rows = conn.execute(DETAIL_BASE_SQL + "WHERE r.user_id = ? ORDER BY r.created_at DESC, r.id DESC",
+        rows = conn.execute(DETAIL_BASE_SQL + "WHERE r.user_id = ? AND r.hidden_by_user = 0 ORDER BY r.created_at DESC, r.id DESC",
                             (user["id"],)).fetchall()
         return [to_detail(row) for row in rows]
 
@@ -307,4 +307,18 @@ def cancel_reservation(order_no: str):
         conn.execute("UPDATE reservations SET status = 'cancelled' WHERE order_no = ?", (order_no,))
         return to_detail(fetch_row(conn, order_no))
 
+    return run_write(work)
+
+@router.delete("/{order_no}")
+def hide_reservation(order_no: str, authorization: Optional[str] = Header(None)):
+    """使用者刪除紀錄:只隱藏於使用者畫面,不真的刪除資料。只有逾時未付款、已取消可刪。"""
+    def work(conn, now):
+        user = require_user(conn, authorization)
+        row = fetch_row(conn, order_no)
+        if row["user_id"] != user["id"]:
+            raise HTTPException(status_code=403, detail="這不是你的訂單")
+        if row["status"] not in ("expired", "cancelled"):
+            raise HTTPException(status_code=409, detail="這筆訂單不能刪除")
+        conn.execute("UPDATE reservations SET hidden_by_user = 1 WHERE order_no = ?", (order_no,))
+        return {"ok": True}
     return run_write(work)
