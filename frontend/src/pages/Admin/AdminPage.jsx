@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react'
-import AdminSidebar from './components/AdminSidebar'
-import AdminHeader from './components/AdminHeader'
+import { useNavigate } from 'react-router-dom'
+import ThemeToggle from '../../components/ui/ThemeToggle'
+import UserProfile from '../../components/ui/UserProfile'
 import DashboardTab from './components/DashboardTab'
 import LockersTab from './components/LockersTab'
 import OrdersTab from './components/OrdersTab'
 import OverdueTab from './components/OverdueTab'
 import UsersTab from './components/UsersTab'
 import SettingsTab from './components/SettingsTab'
+import { STORES } from '../../data/stores'
+import { getAvailable, getTotal, getStatus, getLargeAvailable, getSmallAvailable, LEVELS } from '../../utils/lockers'
 import {
   INITIAL_STATIONS,
   INITIAL_LOCKERS,
@@ -18,11 +21,16 @@ import {
 import './AdminPage.css'
 
 export default function AdminPage() {
-  const [activeTab, setActiveTab] = useState('dashboard')
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const navigate = useNavigate()
+
+  // 預設頁籤為「櫃位監控」工作台
+  const [activeTab, setActiveTab] = useState('lockers')
+  const [selectedStation, setSelectedStation] = useState('all')
+
+  // 站點資料：以 STORES 為基準
+  const [stores, setStores] = useState(STORES)
 
   // 業務資料狀態
-  const [stations, setStations] = useState(INITIAL_STATIONS)
   const [lockers, setLockers] = useState(INITIAL_LOCKERS)
   const [orders, setOrders] = useState(INITIAL_ORDERS)
   const [overdueItems, setOverdueItems] = useState(INITIAL_OVERDUE_STORAGE)
@@ -48,15 +56,15 @@ export default function AdminPage() {
       })
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
-          setStations(data)
+          setStores(data)
         }
       })
       .catch(() => {
-        // 後端未開啟時使用初始資料
+        // 連不上時沿用 STORES
       })
   }, [])
 
-  // 櫃位維修切換
+  // 櫃位維護切換
   const handleToggleMaintenance = (lockerId) => {
     setLockers((prev) =>
       prev.map((l) => {
@@ -78,7 +86,7 @@ export default function AdminPage() {
     console.info(`[緊急開櫃稽核] 置物櫃 ID: ${lockerId}, 原因: ${reason}, 站務員: ${operatorName}`)
   }
 
-  // 執行移出保管處置（從櫃位視窗直接移出）
+  // 執行移出保管處置（依北捷官方規章建立封條編號、代保管30天紀錄）
   const handleExecuteMoveToStorage = ({ locker, sealNo, itemDesc, inspectorName }) => {
     const d = new Date()
     const pad = (n) => String(n).padStart(2, '0')
@@ -91,7 +99,7 @@ export default function AdminPage() {
       orderNo: locker.orderNo || `AUTO-MV-${locker.code}`,
       userName: locker.currentUser || '現場顧客',
       phone: locker.userPhone || '無電話紀錄',
-      stationName: stations.find((s) => s.id === locker.stationId)?.name || '捷運站',
+      stationName: stores.find((s) => s.id === locker.stationId)?.name || '台北車站',
       zone: locker.zone || '主區',
       lockerCode: locker.code,
       size: locker.size,
@@ -208,66 +216,180 @@ export default function AdminPage() {
     setSettings(newSettings)
   }
 
-  // 手動重整數據
-  const handleRefresh = () => {
-    showToast('已更新取得各站點與櫃位最新即時狀態！')
-  }
-
+  // 待處置逾期櫃數量與維修數量
   const overdueCount = lockers.filter((l) => l.status === 'overdue' || (l.overdueHours && l.overdueHours >= 24)).length
-  const activeOrderCount = orders.filter((o) => o.status === 'in_use' || o.status === 'paid').length
   const maintenanceCount = lockers.filter((l) => l.status === 'maintenance').length
+  const activeOrderCount = orders.filter((o) => o.status === 'in_use' || o.status === 'paid').length
+
+  const legendRows = [
+    { level: 0, text: '空位充裕 (剩餘 >50%)' },
+    { level: 1, text: '櫃位稍滿 (剩餘 26–50%)' },
+    { level: 2, text: '即將滿櫃 (剩餘 ≤25%)' },
+    { level: 3, text: '已額滿' },
+  ]
 
   return (
-    <div className="admin-container">
-      {/* 側邊導航欄 */}
-      <AdminSidebar
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
-        overdueCount={overdueCount}
-        activeOrderCount={activeOrderCount}
-        maintenanceCount={maintenanceCount}
-      />
+    <div className="admin-page">
+      {/* 頂部標題列：與首頁一致的 WelcomeTitle 風格與右上角工具 */}
+      <header className="admin-top-bar">
+        <div className="admin-title-group">
+          <h1>台北捷運置物櫃線上預約系統</h1>
+          <p>管理者後台系統</p>
+        </div>
 
-      {/* 右側主頁面區 */}
-      <div className="admin-main">
-        {/* 頂部 Header */}
-        <AdminHeader activeTab={activeTab} onRefresh={handleRefresh} />
+        <div className="admin-top-tools">
+          <button className="admin-btn-back" onClick={() => navigate('/')}>
+            返回前台首頁
+          </button>
+          <ThemeToggle />
+          <UserProfile />
+        </div>
+      </header>
 
-        {/* 內容區塊 */}
-        <main className="admin-content">
-          {activeTab === 'dashboard' && (
-            <DashboardTab
-              stations={stations}
+      {/* 主體三欄：左側功能與圖例 / 中間工作台 / 右側站點監控 */}
+      <main className="admin-main-grid">
+        {/* 左欄：管理選單、站點篩選、圖例與系統資訊 */}
+        <aside className="admin-sidebar-col">
+          {/* 卡片 1：管理功能切換 */}
+          <div className="admin-panel-card">
+            <strong>管理功能</strong>
+            <div className="admin-menu-list">
+              <button
+                className={`admin-menu-btn ${activeTab === 'lockers' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('lockers')}
+              >
+                <span>櫃位監控</span>
+                {maintenanceCount > 0 && (
+                  <span className="admin-menu-badge badge-warning">{maintenanceCount}維修</span>
+                )}
+              </button>
+
+              <button
+                className={`admin-menu-btn ${activeTab === 'dashboard' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('dashboard')}
+              >
+                <span>營運總覽</span>
+              </button>
+
+              <button
+                className={`admin-menu-btn ${activeTab === 'orders' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('orders')}
+              >
+                <span>預約訂單</span>
+                {activeOrderCount > 0 && (
+                  <span className="admin-menu-badge badge-info">{activeOrderCount}筆</span>
+                )}
+              </button>
+
+              <button
+                className={`admin-menu-btn ${activeTab === 'overdue' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('overdue')}
+              >
+                <span>逾期保管</span>
+                {overdueCount > 0 && (
+                  <span className="admin-menu-badge badge-danger">{overdueCount}逾期</span>
+                )}
+              </button>
+
+              <button
+                className={`admin-menu-btn ${activeTab === 'users' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('users')}
+              >
+                <span>會員管理</span>
+              </button>
+
+              <button
+                className={`admin-menu-btn ${activeTab === 'settings' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('settings')}
+              >
+                <span>系統設定</span>
+              </button>
+            </div>
+
+            {/* 快速站點下拉選單 */}
+            <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--border)' }}>
+              <strong style={{ fontSize: '14px', marginBottom: '6px' }}>站點快選</strong>
+              <select
+                className="admin-select-field"
+                value={selectedStation}
+                onChange={(e) => setSelectedStation(e.target.value)}
+              >
+                <option value="all">全部站點 (全系統)</option>
+                {stores.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* 卡片 2：剩餘空位與狀態圖例 (完全參照 InstructionModal) */}
+          <div className="admin-panel-card">
+            <strong>剩餘空位</strong>
+            {legendRows.map((row) => (
+              <p key={row.level} className="admin-legend-row">
+                <span
+                  className="admin-legend-dot"
+                  style={{ backgroundColor: LEVELS[row.level].color }}
+                />
+                <span>{row.text}</span>
+              </p>
+            ))}
+            <p className="admin-legend-row">
+              <span className="admin-legend-dot" style={{ backgroundColor: '#6c757d' }} />
+              <span>設備維護中</span>
+            </p>
+          </div>
+
+          {/* 卡片 3：系統連線與權限 */}
+          <div className="admin-panel-card">
+            <strong>系統狀態</strong>
+            <div style={{ fontSize: '13px', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#28a745' }}></span>
+                <span>系統連線：正常運作中</span>
+              </div>
+              <div>身分權限：捷運系統管理員</div>
+              <div>同步頻率：即時輪詢</div>
+            </div>
+          </div>
+        </aside>
+
+        {/* 中間欄：主要管理工作台（替代地圖區域） */}
+        <section className="admin-center-view">
+          {activeTab === 'lockers' && (
+            <LockersTab
+              stations={stores}
               lockers={lockers}
-              orders={orders}
-              overdueItems={overdueItems}
-              onNavigateTab={setActiveTab}
+              selectedStation={selectedStation}
+              onStationChange={setSelectedStation}
+              onToggleMaintenance={handleToggleMaintenance}
+              onEmergencyUnlock={handleEmergencyUnlock}
+              onMoveToStorage={() => setActiveTab('overdue')}
+              showToast={showToast}
             />
           )}
 
-          {activeTab === 'lockers' && (
-            <LockersTab
-              stations={stations}
+          {activeTab === 'dashboard' && (
+            <DashboardTab
+              stations={stores}
               lockers={lockers}
-              onToggleMaintenance={handleToggleMaintenance}
-              onEmergencyUnlock={handleEmergencyUnlock}
-              onMoveToStorage={(locker) => {
-                setActiveTab('overdue')
-              }}
-              showToast={showToast}
+              orders={orders}
+              overdueItems={overdueItems}
+              selectedStation={selectedStation}
+              onNavigateTab={setActiveTab}
             />
           )}
 
           {activeTab === 'orders' && (
             <OrdersTab
-              stations={stations}
+              stations={stores}
               orders={orders}
+              selectedStation={selectedStation}
+              onStationChange={setSelectedStation}
               onCancelOrder={handleCancelOrder}
-              onMoveToStorageFromOrder={(order) => {
-                setActiveTab('overdue')
-              }}
+              onMoveToStorageFromOrder={() => setActiveTab('overdue')}
               showToast={showToast}
             />
           )}
@@ -276,6 +398,8 @@ export default function AdminPage() {
             <OverdueTab
               overdueItems={overdueItems}
               lockers={lockers}
+              stations={stores}
+              selectedStation={selectedStation}
               onProcessClaim={handleProcessClaim}
               onExecuteMoveToStorage={handleExecuteMoveToStorage}
               showToast={showToast}
@@ -298,13 +422,67 @@ export default function AdminPage() {
               showToast={showToast}
             />
           )}
-        </main>
-      </div>
+        </section>
+
+        {/* 右欄：站點監控清單 (與首頁 aside.home-stations 完全一致) */}
+        <aside className="admin-stations-col">
+          <div className="admin-stations-header">
+            <strong>選擇站點</strong>
+            <span>共 {stores.length} 站</span>
+          </div>
+
+          <div className="admin-stations-list">
+            {stores.map((store) => {
+              const isSelected = selectedStation === store.id
+              const status = getStatus(store)
+              const available = getAvailable(store)
+              const total = getTotal(store)
+              const large = getLargeAvailable(store)
+              const small = getSmallAvailable(store)
+              const percent = total ? Math.round((available / total) * 100) : 0
+
+              return (
+                <div
+                  key={store.id}
+                  className={`admin-station-card ${isSelected ? 'is-selected' : ''}`}
+                  style={{ '--status-color': status.color }}
+                  onClick={() => {
+                    // 若已選中此站點，再次點擊取消篩選；否則選取該站點
+                    setSelectedStation(isSelected ? 'all' : store.id)
+                  }}
+                >
+                  <div className="admin-station-card-top">
+                    <span className="admin-station-card-name">{store.name}</span>
+                    <span className="admin-station-card-tag">{status.text}</span>
+                  </div>
+
+                  <div className="admin-station-card-line">{store.line}</div>
+
+                  <div className="admin-station-card-bottom">
+                    <span>
+                      可用 <b>{available}</b> / {total}
+                    </span>
+                    <span>
+                      大 {large} • 小 {small}
+                    </span>
+                  </div>
+
+                  <div className="admin-station-card-bar">
+                    <div
+                      className="admin-station-card-fill"
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </aside>
+      </main>
 
       {/* 操作成功 Toast 提示 */}
       {toastMessage && (
-        <div className="admin-toast">
-          <span>✅</span>
+        <div className="admin-toast-banner">
           <span>{toastMessage}</span>
         </div>
       )}

@@ -22,12 +22,12 @@ export default function UsersTab({
   })
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* 搜尋與篩選列 */}
-      <div className="admin-card" style={{ padding: '18px 20px' }}>
+      <div className="admin-card">
         <div className="admin-toolbar">
           <div className="admin-search-box">
-            <span>🔍</span>
+            <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>搜尋</span>
             <input
               type="text"
               placeholder="搜尋使用者姓名、Email 或手機電話..."
@@ -51,7 +51,7 @@ export default function UsersTab({
               onChange={(e) => setSelectedRole(e.target.value)}
             >
               <option value="all">所有身分角色</option>
-              <option value="admin">系統管理者 (admin)</option>
+              <option value="admin">系統管理員 (admin)</option>
               <option value="user">一般會員 (user)</option>
             </select>
           </div>
@@ -62,8 +62,8 @@ export default function UsersTab({
       <div className="admin-card">
         <div className="admin-card-header">
           <h2 className="admin-card-title">
-            <span>👥</span> 會員帳號與權限清單
-            <span style={{ fontSize: '13px', fontWeight: 'normal', color: 'var(--text-muted)', marginLeft: '8px' }}>
+            <span>會員帳號與權限清單</span>
+            <span style={{ fontSize: '13px', fontWeight: 'normal', color: 'var(--text-muted)' }}>
               （共 {filteredUsers.length} 位會員）
             </span>
           </h2>
@@ -100,12 +100,12 @@ export default function UsersTab({
                             width: 28,
                             height: 28,
                             borderRadius: '50%',
-                            backgroundColor: user.role === 'admin' ? '#7da6c3' : '#adb5bd',
-                            color: '#fff',
+                            backgroundColor: user.role === 'admin' ? '#7da6c3' : 'var(--border)',
+                            color: user.role === 'admin' ? '#ffffff' : 'var(--text)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            fontWeight: 'bold',
+                            fontWeight: 600,
                             fontSize: '12px',
                           }}
                         >
@@ -115,46 +115,44 @@ export default function UsersTab({
                       </div>
                     </td>
                     <td>{user.email}</td>
-                    <td>{user.phone || '未綁定'}</td>
+                    <td>{user.phone || '無電話紀錄'}</td>
                     <td>
                       {user.role === 'admin' ? (
-                        <span className="admin-tag tag-in_use">⭐ 系統管理員</span>
+                        <span className="admin-tag tag-in_use">系統管理員</span>
                       ) : (
-                        <span className="admin-tag tag-completed">一般會員</span>
+                        <span className="admin-tag">一般會員</span>
                       )}
                     </td>
                     <td>
                       {user.status === 'active' ? (
-                        <span style={{ color: '#28a745', fontWeight: 600, fontSize: '12px' }}>● 正常</span>
+                        <span className="admin-tag tag-available">正常啟用</span>
                       ) : (
-                        <span style={{ color: '#dc3545', fontWeight: 600, fontSize: '12px' }}>⚠️ 逾期警示</span>
+                        <span className="admin-tag tag-overdue">警告/限制</span>
                       )}
                     </td>
-                    <td>{user.createdAt}</td>
-                    <td>
-                      <strong>{user.bookingCount}</strong> 次
-                    </td>
+                    <td style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{user.registeredAt}</td>
+                    <td style={{ fontWeight: 600 }}>{user.totalOrders || 0} 次</td>
                     <td style={{ textAlign: 'center' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
                         <button
                           className="btn-secondary-admin"
-                          style={{ fontSize: '12px', padding: '4px 8px' }}
+                          style={{ padding: '3px 8px', fontSize: '11px' }}
                           onClick={() => {
                             onToggleRole(user.id)
-                            showToast(`已變更【${user.name}】身分權限為 ${user.role === 'admin' ? '一般會員' : '系統管理員'}！`)
+                            showToast(`已變更【${user.name}】的身分權限！`)
                           }}
                         >
                           {user.role === 'admin' ? '降為會員' : '設為管理員'}
                         </button>
                         <button
-                          className="btn-secondary-admin"
-                          style={{ fontSize: '12px', padding: '4px 8px' }}
+                          className={user.status === 'active' ? 'btn-danger-admin' : 'btn-primary-admin'}
+                          style={{ padding: '3px 8px', fontSize: '11px' }}
                           onClick={() => {
                             onToggleStatus(user.id)
-                            showToast(`已切換【${user.name}】帳號狀態！`)
+                            showToast(`已變更【${user.name}】的帳號狀態！`)
                           }}
                         >
-                          {user.status === 'active' ? '標為警示' : '解除警示'}
+                          {user.status === 'active' ? '停權' : '恢復'}
                         </button>
                       </div>
                     </td>

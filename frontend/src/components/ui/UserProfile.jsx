@@ -29,16 +29,14 @@ export default function UserProfile() {
   // 沒登入:提供「登入 / 註冊」與管理後台捷徑;登入後:管理者後台、個人檔案、預約查看、登出
   const items = user
     ? [
-        ...(user.role === 'admin'
-          ? [{ label: '🛡️ 管理者後台', action: () => navigate('/admin') }]
-          : [{ label: '🛡️ 管理者後台', action: () => navigate('/admin') }]),
+        { label: '管理者後台', action: () => navigate('/admin') },
         { label: '個人檔案', action: () => navigate('/profile') },
         { label: '預約查看', action: () => navigate('/orders') },
         { label: '登出', action: handleLogout }
       ]
     : [
         { label: '登入 / 註冊', action: () => navigate('/login') },
-        { label: '🛡️ 管理者後台', action: () => navigate('/admin') }
+        { label: '管理者後台', action: () => navigate('/admin') }
       ]
 
   // 點到元件外面(空白處)就關閉選單

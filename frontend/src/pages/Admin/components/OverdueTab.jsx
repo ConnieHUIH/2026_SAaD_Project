@@ -3,6 +3,8 @@ import React, { useState } from 'react'
 export default function OverdueTab({
   overdueItems,
   lockers,
+  stations,
+  selectedStation,
   onProcessClaim,
   onExecuteMoveToStorage,
   showToast,
@@ -18,7 +20,10 @@ export default function OverdueTab({
   const [inspectorName, setInspectorName] = useState('台北捷運站務督導員 #8812')
 
   // 找出目前所有逾期櫃位
-  const overdueLockers = lockers.filter((l) => l.status === 'overdue' || (l.overdueHours && l.overdueHours >= 24))
+  const overdueLockers = lockers.filter((l) => {
+    if (selectedStation && selectedStation !== 'all' && l.stationId !== selectedStation) return false
+    return l.status === 'overdue' || (l.overdueHours && l.overdueHours >= 24)
+  })
 
   // 執行領回
   const handleConfirmClaim = () => {
@@ -37,33 +42,32 @@ export default function OverdueTab({
       itemDesc,
       inspectorName,
     })
-    showToast(`已成功將置物櫃【${moveModalLocker.code}】物品移出保管，櫃位已重置為空閒可租借！`)
+    showToast(`已成功將置物櫃【${moveModalLocker.code}】物品移出保管，櫃位已釋出為空閒狀態！`)
     setMoveModalLocker(null)
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* 捷運法規政策提示卡 */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* 捷運法規政策規範卡 */}
       <div
         style={{
           backgroundColor: 'rgba(234, 124, 28, 0.08)',
           border: '1px solid #ea7c1c',
-          borderRadius: '12px',
-          padding: '16px 20px',
+          borderRadius: '10px',
+          padding: '14px 18px',
           display: 'flex',
-          alignItems: 'flex-start',
-          gap: '14px',
+          flexDirection: 'column',
+          gap: '6px',
         }}
       >
-        <span style={{ fontSize: '26px' }}>📜</span>
-        <div style={{ flex: 1, fontSize: '13px', lineHeight: '1.6' }}>
-          <strong style={{ fontSize: '15px', color: '#ea7c1c' }}>臺北捷運置物櫃逾期法規處置規範：</strong>
-          <p style={{ margin: '4px 0 0 0', color: 'var(--text)' }}>
-            1. 官方規定：「置物櫃存放逾 24 小時，管理單位得會同站務員將物品移出保管，櫃位釋出供他人使用。」<br />
-            2. 移出保管之物品自移出日起，捷運公司代為保管最多 <strong>30 天</strong>，每日加收保管費 <strong>NT$ 100</strong>。<br />
-            3. 逾 30 天仍未領回者，捷運公司將依法公告並依民法及捷運相關法規處理（銷毀或移送拍賣）。
-          </p>
-        </div>
+        <strong style={{ fontSize: '15px', color: '#ea7c1c' }}>
+          臺北捷運置物櫃逾期與代保管法規處置規範：
+        </strong>
+        <p style={{ margin: 0, fontSize: '13px', color: 'var(--text)', lineHeight: '1.6' }}>
+          1. 依臺北捷運置物櫃使用規章：存放逾 24 小時未取者，管理單位得會同站務員將物品移出保管，櫃位立即釋出供他人預約。<br />
+          2. 移出保管之物品自移出日起由捷運公司代為保管最多 <strong>30 天</strong>，每日加收保管費 <strong>NT$ 100</strong>。<br />
+          3. 移出保管逾 30 天仍未領回者，捷運公司將依法公告並依民法及大眾捷運法移送銷毀或拍賣處分。
+        </p>
       </div>
 
       {/* 分頁按鈕與統計列 */}
@@ -73,13 +77,13 @@ export default function OverdueTab({
             className={activeSubTab === 'storage' ? 'btn-primary-admin' : 'btn-secondary-admin'}
             onClick={() => setActiveSubTab('storage')}
           >
-            📦 捷運站務保管庫清單 ({overdueItems.filter((i) => i.status === 'stored').length} 件保管中)
+            捷運站務保管庫清單 ({overdueItems.filter((i) => i.status === 'stored').length} 件保管中)
           </button>
           <button
             className={activeSubTab === 'alerts' ? 'btn-primary-admin' : 'btn-secondary-admin'}
             onClick={() => setActiveSubTab('alerts')}
           >
-            🚨 逾24小時待移出櫃位 ({overdueLockers.length} 格待處置)
+            逾24小時待移出櫃位 ({overdueLockers.length} 格待處置)
           </button>
         </div>
       </div>
@@ -89,8 +93,11 @@ export default function OverdueTab({
         <div className="admin-card">
           <div className="admin-card-header">
             <h2 className="admin-card-title">
-              <span>📦</span> 保管中物品清單（移出管制表）
+              <span>保管中物品清單（移出管制表）</span>
             </h2>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              旅客領回時請查驗身分證件並收取累積保管費
+            </span>
           </div>
 
           <div className="admin-table-wrapper">
@@ -99,19 +106,19 @@ export default function OverdueTab({
                 <tr>
                   <th>保管案號</th>
                   <th>原預約訂單 / 櫃號</th>
-                  <th>旅客姓名 / 電話</th>
+                  <th>旅客姓名 / 聯絡電話</th>
                   <th>移出時間與保管天數 (上限30日)</th>
                   <th>封條號碼與物品描述</th>
                   <th>累計應繳費用</th>
                   <th>狀態</th>
-                  <th style={{ textAlign: 'center' }}>操作</th>
+                  <th style={{ textAlign: 'center' }}>操作處置</th>
                 </tr>
               </thead>
               <tbody>
                 {overdueItems.length === 0 ? (
                   <tr>
                     <td colSpan="8" style={{ textAlign: 'center', padding: '36px', color: 'var(--text-muted)' }}>
-                      目前保管庫內無任何移出物品
+                      目前保管庫內無任何移出保管物品
                     </td>
                   </tr>
                 ) : (
@@ -131,7 +138,7 @@ export default function OverdueTab({
                         </td>
                         <td>
                           <div style={{ fontWeight: 600 }}>{item.userName}</div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{item.phone}</div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{item.phone}</div>
                         </td>
                         <td style={{ minWidth: '180px' }}>
                           <div style={{ fontSize: '12px' }}>移出日：{item.movedAt}</div>
@@ -156,15 +163,15 @@ export default function OverdueTab({
                         </td>
                         <td>
                           <div style={{ fontWeight: 700, color: '#dc3545' }}>NT$ {totalPayable}</div>
-                          <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                            含逾時NT${item.originalExtraFee} + 保管費NT${item.totalStorageFee}
+                          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                            含逾時NT${item.originalExtraFee} + 保管NT${item.totalStorageFee}
                           </div>
                         </td>
                         <td>
                           {item.status === 'stored' ? (
-                            <span className="admin-tag tag-overdue">● 保管中</span>
+                            <span className="admin-tag tag-overdue">保管中</span>
                           ) : (
-                            <span className="admin-tag tag-available">✓ 已結算領回</span>
+                            <span className="admin-tag tag-available">已領回結案</span>
                           )}
                         </td>
                         <td style={{ textAlign: 'center' }}>
@@ -174,10 +181,10 @@ export default function OverdueTab({
                               style={{ fontSize: '12px', padding: '5px 10px' }}
                               onClick={() => setClaimModalItem(item)}
                             >
-                              旅客前來領回 ➔
+                              辦理領回作業
                             </button>
                           ) : (
-                            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>領回結案</span>
+                            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>已完成領回</span>
                           )}
                         </td>
                       </tr>
@@ -195,20 +202,20 @@ export default function OverdueTab({
         <div className="admin-card">
           <div className="admin-card-header">
             <h2 className="admin-card-title" style={{ color: '#dc3545' }}>
-              <span>⚠️</span> 逾 24 小時未取櫃位清單（待站務人員執行開櫃移出）
+              <span>逾 24 小時未取櫃位清單（待站務人員執行開櫃移出）</span>
             </h2>
           </div>
 
           {overdueLockers.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px', color: '#28a745' }}>
-              🎉 目前全線捷運置物櫃均無逾期 24 小時之櫃位！
+              目前全線置物櫃均無逾期 24 小時之櫃位，營運正常。
             </div>
           ) : (
             <div className="admin-table-wrapper">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>櫃號 / 尺寸</th>
+                    <th>櫃號 / 規格</th>
                     <th>所在捷運站點</th>
                     <th>租用人 / 電話</th>
                     <th>關聯訂單編號</th>
@@ -221,22 +228,22 @@ export default function OverdueTab({
                     <tr key={locker.id}>
                       <td>
                         <span style={{ fontWeight: 700, fontSize: '15px' }}>{locker.code}</span>
-                        <span className={`locker-size-pill size-${locker.size}`} style={{ marginLeft: '6px' }}>
+                        <span className="locker-size-pill" style={{ marginLeft: '6px' }}>
                           {locker.size === 'large' ? '大格' : '小格'}
                         </span>
                       </td>
                       <td>
-                        <div>{locker.stationName || '台北車站'}</div>
+                        <div>{stations.find((s) => s.id === locker.stationId)?.name || '台北車站'}</div>
                         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{locker.zone}</div>
                       </td>
                       <td>
                         <div style={{ fontWeight: 600 }}>{locker.currentUser || '未知姓名'}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{locker.userPhone || '無電話紀錄'}</div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{locker.userPhone || '無電話紀錄'}</div>
                       </td>
                       <td style={{ fontFamily: 'monospace' }}>{locker.orderNo || '無'}</td>
                       <td>
                         <span className="admin-tag tag-overdue">
-                          ⚠️ 逾期已達 {locker.overdueHours || 24} 小時
+                          逾期存放達 {locker.overdueHours || 24} 小時
                         </span>
                       </td>
                       <td>
@@ -247,7 +254,7 @@ export default function OverdueTab({
                             setMoveModalLocker(locker)
                           }}
                         >
-                          📦 執行移出保管處置（釋出櫃位）
+                          執行移出保管處置（釋出櫃位）
                         </button>
                       </td>
                     </tr>
@@ -259,63 +266,13 @@ export default function OverdueTab({
         </div>
       )}
 
-      {/* 旅客前來領回結算彈窗 */}
-      {claimModalItem && (
-        <div className="modal-overlay" onClick={() => setClaimModalItem(null)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">
-                <span>🎫</span> 辦理保管品領回與費用結清
-              </h3>
-              <button className="modal-close-btn" onClick={() => setClaimModalItem(null)}>
-                ✕
-              </button>
-            </div>
-
-            <div className="modal-body">
-              <div style={{ padding: '12px', backgroundColor: 'var(--bg)', borderRadius: '8px', fontSize: '13px' }}>
-                <div><strong>保管案號：</strong> {claimModalItem.storageId}</div>
-                <div><strong>原櫃號：</strong> {claimModalItem.stationName} • {claimModalItem.lockerCode}</div>
-                <div><strong>寄存人：</strong> {claimModalItem.userName} ({claimModalItem.phone})</div>
-                <div><strong>封條代碼：</strong> {claimModalItem.sealNo}</div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '14px', backgroundColor: 'rgba(40, 167, 69, 0.1)', borderRadius: '8px', border: '1px solid #28a745' }}>
-                <span style={{ fontWeight: 600 }}>現場應繳補收總額：</span>
-                <span style={{ fontSize: '20px', fontWeight: 'bold', color: '#28a745' }}>
-                  NT$ {(claimModalItem.totalStorageFee || 0) + (claimModalItem.originalExtraFee || 0)}
-                </span>
-              </div>
-
-              <div className="modal-field">
-                <label>領回核驗與備註紀錄</label>
-                <textarea
-                  rows="3"
-                  value={claimRemark}
-                  onChange={(e) => setClaimRemark(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="modal-footer">
-              <button className="btn-secondary-admin" onClick={() => setClaimModalItem(null)}>
-                取消
-              </button>
-              <button className="btn-primary-admin" onClick={handleConfirmClaim}>
-                確認已收款並交付物品結案
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* 移出保管登記彈窗 */}
       {moveModalLocker && (
         <div className="modal-overlay" onClick={() => setMoveModalLocker(null)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 className="modal-title" style={{ color: '#dc3545' }}>
-                <span>📦</span> 執行移出保管登記與櫃位釋出
+                站務人員移出保管處置登記（法規程序）
               </h3>
               <button className="modal-close-btn" onClick={() => setMoveModalLocker(null)}>
                 ✕
@@ -323,46 +280,109 @@ export default function OverdueTab({
             </div>
 
             <div className="modal-body">
-              <div style={{ padding: '10px', backgroundColor: 'rgba(220, 53, 69, 0.08)', borderRadius: '8px', fontSize: '13px', color: '#dc3545' }}>
-                執行此操作將把置物櫃【{moveModalLocker.code}】狀態重設為<strong>【空閒可租借】</strong>，並自動建立保管庫單號。
+              <div style={{ padding: '10px 12px', backgroundColor: 'rgba(220, 53, 69, 0.08)', borderRadius: '8px', borderLeft: '4px solid #dc3545', fontSize: '13px' }}>
+                依北捷規定，逾24小時未取櫃位開櫃移出時，應黏貼封條並詳細登載物品特徵及會同人姓名。
               </div>
 
               <div className="modal-field">
-                <label>保管專用防偽封條號碼</label>
+                <label>目標移出置物櫃</label>
+                <input
+                  type="text"
+                  value={`${moveModalLocker.code} (${moveModalLocker.size === 'large' ? '大格' : '小格'}) - 租客：${moveModalLocker.currentUser || '現場顧客'}`}
+                  disabled
+                />
+              </div>
+
+              <div className="modal-field">
+                <label>捷運官方封條編號 (自動編碼 / 手動核對)</label>
                 <input
                   type="text"
                   value={sealNo}
                   onChange={(e) => setSealNo(e.target.value)}
-                  placeholder="請輸入封條號碼"
+                  placeholder="如 SEAL-88231"
+                  required
                 />
               </div>
 
               <div className="modal-field">
-                <label>移出物品特徵外觀描述</label>
-                <input
-                  type="text"
+                <label>物品外觀特徵與描述 (行李箱顏色、包款外型等)</label>
+                <textarea
+                  rows={3}
                   value={itemDesc}
                   onChange={(e) => setItemDesc(e.target.value)}
-                  placeholder="例如：米白色 24 吋行李箱、黑色背包"
+                  placeholder="例：黑色 28 吋硬殼行李箱乙只，附藍色行李吊牌"
+                  required
                 />
               </div>
 
               <div className="modal-field">
-                <label>執行站務人員 / 員編</label>
+                <label>會勘站務督導人員姓名 / 員工編號</label>
                 <input
                   type="text"
                   value={inspectorName}
                   onChange={(e) => setInspectorName(e.target.value)}
+                  placeholder="請輸入站務督導員姓名與員工代號"
+                  required
                 />
               </div>
             </div>
 
             <div className="modal-footer">
               <button className="btn-secondary-admin" onClick={() => setMoveModalLocker(null)}>
-                取消
+                取消返回
               </button>
               <button className="btn-danger-admin" onClick={handleConfirmMove}>
-                確認移出並釋出櫃位
+                確認封條移出並釋出置物櫃
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 辦理領回結案彈窗 */}
+      {claimModalItem && (
+        <div className="modal-overlay" onClick={() => setClaimModalItem(null)}>
+          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">
+                保管物品領回審核與結算（案號：{claimModalItem.storageId}）
+              </h3>
+              <button className="modal-close-btn" onClick={() => setClaimModalItem(null)}>
+                ✕
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <div style={{ padding: '12px', backgroundColor: 'var(--bg)', borderRadius: '8px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div><strong>封條號碼：</strong> {claimModalItem.sealNo}</div>
+                <div><strong>物品特徵：</strong> {claimModalItem.itemDescription}</div>
+                <div><strong>登記旅客：</strong> {claimModalItem.userName} ({claimModalItem.phone})</div>
+                <div><strong>已保管天數：</strong> {claimModalItem.daysStored} 天</div>
+                <div style={{ color: '#dc3545', fontWeight: 'bold', fontSize: '15px', marginTop: '4px' }}>
+                  應收結算總費用：NT$ {(claimModalItem.totalStorageFee || 0) + (claimModalItem.originalExtraFee || 0)}
+                </div>
+                <small style={{ color: 'var(--text-muted)' }}>
+                  含逾時費用 NT${claimModalItem.originalExtraFee} + 代保管費用 NT${claimModalItem.totalStorageFee}
+                </small>
+              </div>
+
+              <div className="modal-field">
+                <label>領回核驗備註 (身分證明查驗與繳款收據登記)</label>
+                <textarea
+                  rows={3}
+                  value={claimRemark}
+                  onChange={(e) => setClaimRemark(e.target.value)}
+                  placeholder="核驗身分證件無誤，現金/電子票證現場結清發還"
+                />
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button className="btn-secondary-admin" onClick={() => setClaimModalItem(null)}>
+                取消返回
+              </button>
+              <button className="btn-primary-admin" onClick={handleConfirmClaim}>
+                確認結清款項並結案發還
               </button>
             </div>
           </div>
