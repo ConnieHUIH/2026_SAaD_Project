@@ -7,6 +7,14 @@
 3. 之後的請求在 header 帶上  Authorization: Bearer <token>  就代表「這個人」
 4. 登出：POST /api/auth/logout → token 失效
 5. 個人檔案：GET / PATCH /api/auth/me（查看、修改姓名與手機）、POST /api/auth/change-password
+
+資安（次數限制的細節見 throttle.py）：
+- 同一個 Email 從同一個 IP 密碼錯 5 次會鎖 15 分鐘；同一個 IP 不管試哪些帳號，錯 20 次也會鎖 15 分鐘
+  （擋「拿 123456 這種常見密碼對很多帳號各試一次」）
+- 同一個 IP 一小時內最多註冊 10 個帳號（擋大量註冊假帳號）
+- 新密碼至少 8 個字元、不能是常見密碼（見 security.new_password_problem）
+- 帳號存不存在，登入失敗的訊息和回應時間都一樣，沒辦法藉此猜出哪些 Email 有註冊
+- 各欄位有長度上限，避免有人塞超大資料拖慢伺服器
 """
 
 import re
@@ -14,17 +22,23 @@ import sqlite3
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from db import get_connection
 from rules import fmt, to_iso
-from security import hash_password, hash_token, new_token, verify_password
+from security import (MAX_PASSWORD_LENGTH, hash_password, hash_token, new_password_problem,
+                      new_token, verify_password)
+from throttle import clear_attempts, client_ip, ensure_not_locked, record_attempt
 
 router = APIRouter(prefix="/api/auth", tags=["登入"])
 
 SESSION_DAYS = 7            # 登入後幾天內不用重新登入
-MIN_PASSWORD_LENGTH = 6
+MAX_NAME_LENGTH = 30
+MAX_EMAIL_LENGTH = 254      # Email 的標準長度上限
+LOCKED_MESSAGE = "密碼錯誤次數過多，帳號暫時鎖定"
+IP_LOCKED_MESSAGE = "這個網路登入失敗太多次，暫時無法登入"
+REGISTER_LOCKED_MESSAGE = "這個網路註冊太多帳號了，暫時無法註冊"
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -101,11 +115,28 @@ def require_user(conn, authorization):
     return row
 
 
+def check_password_failure(conn, account_key, ip, now, wrong_message="帳號或密碼錯誤", wrong_status=401):
+    """
+    密碼錯了：帳號（Email|IP）和 IP 各記一次，存起來之後丟出錯誤。
+    不存在的 Email 也照樣計算、照樣鎖，回應跟存在的帳號一模一樣。
+    """
+    account_left = record_attempt(conn, "login", account_key, now)
+    ip_left = record_attempt(conn, "login_ip", ip, now)
+    conn.commit()   # 先存下失敗次數，下面丟出錯誤時才不會不見
+    if not account_left:
+        raise HTTPException(status_code=429, detail=f"{LOCKED_MESSAGE}，請 15 分鐘後再試")
+    if not ip_left:
+        raise HTTPException(status_code=429, detail=f"{IP_LOCKED_MESSAGE}，請 15 分鐘後再試")
+    raise HTTPException(status_code=wrong_status, detail=wrong_message)
+
+
 MOBILE_PATTERN = re.compile(r"^09\d{8}$")   # 台灣手機：09 開頭共 10 碼
 
 
 def normalize_phone(raw):
     """'0912-345 678' → '0912345678'；空白回 400「請輸入手機號碼」，格式不對回 400。"""
+    if raw and len(raw) > 20:
+        raise HTTPException(status_code=400, detail="手機號碼格式不正確（例如 0912345678）")
     digits = re.sub(r"[\s\-]", "", raw or "")
     if not digits:
         raise HTTPException(status_code=400, detail="請輸入手機號碼")
@@ -119,27 +150,36 @@ def normalize_phone(raw):
 # -------------------------------------------------------------
 
 @router.post("/register", status_code=201)
-def register(body: RegisterBody):
-    """註冊新帳號（註冊完需要再登入）。"""
+def register(body: RegisterBody, request: Request):
+    """註冊新帳號（註冊完需要再登入）。同一個 IP 一小時內最多註冊 10 次。"""
     name = body.name.strip()
     email = body.email.strip().lower()
     if not name:
         raise HTTPException(status_code=400, detail="請輸入姓名")
-    if not EMAIL_PATTERN.match(email):
+    if len(name) > MAX_NAME_LENGTH:
+        raise HTTPException(status_code=400, detail=f"姓名最多 {MAX_NAME_LENGTH} 個字")
+    if len(email) > MAX_EMAIL_LENGTH or not EMAIL_PATTERN.match(email):
         raise HTTPException(status_code=400, detail="Email 格式不正確")
     phone = normalize_phone(body.phone)
-    if len(body.password) < MIN_PASSWORD_LENGTH:
-        raise HTTPException(status_code=400, detail=f"密碼至少要 {MIN_PASSWORD_LENGTH} 個字元")
+    problem = new_password_problem(body.password, email)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
 
+    ip = client_ip(request)
+    now = datetime.now().replace(microsecond=0)
     conn = get_connection()
     try:
+        ensure_not_locked(conn, "register_ip", ip, now, REGISTER_LOCKED_MESSAGE)
+        # 註冊成功、或 Email 已被註冊，都算一次（後者也擋「一直註冊來確認哪些 Email 有帳號」）
+        record_attempt(conn, "register_ip", ip, now)
         try:
             user_id = conn.execute(
                 "INSERT INTO users (name, email, phone, password_hash, role, created_at) "
                 "VALUES (?, ?, ?, ?, 'user', ?)",
-                (name, email, phone, hash_password(body.password), fmt(datetime.now())),
+                (name, email, phone, hash_password(body.password), fmt(now)),
             ).lastrowid
         except sqlite3.IntegrityError:
+            conn.commit()   # 先存下註冊次數
             raise HTTPException(status_code=409, detail="此 Email 已被註冊")
         conn.commit()
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -149,15 +189,27 @@ def register(body: RegisterBody):
 
 
 @router.post("/login")
-def login(body: LoginBody):
-    """登入成功回傳 token 和使用者資料。"""
+def login(body: LoginBody, request: Request):
+    """
+    登入成功回傳 token 和使用者資料。
+    同一個 Email 從同一個 IP 錯 5 次、或同一個 IP 總共錯 20 次，會鎖 15 分鐘。
+    """
     email = body.email.strip().lower()
+    if len(email) > MAX_EMAIL_LENGTH or len(body.password) > MAX_PASSWORD_LENGTH:
+        raise HTTPException(status_code=401, detail="帳號或密碼錯誤")
+    ip = client_ip(request)
+    account_key = f"{email}|{ip}"
     now = datetime.now().replace(microsecond=0)
     conn = get_connection()
     try:
+        ensure_not_locked(conn, "login_ip", ip, now, IP_LOCKED_MESSAGE)
+        ensure_not_locked(conn, "login", account_key, now, LOCKED_MESSAGE)
         row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        if row is None or not verify_password(body.password, row["password_hash"]):
-            raise HTTPException(status_code=401, detail="帳號或密碼錯誤")
+        # 帳號不存在時 verify_password 也會花一樣的時間（見 security.py）
+        if not verify_password(body.password, row["password_hash"] if row else None):
+            check_password_failure(conn, account_key, ip, now)   # 一定會丟出錯誤
+        # 只清這個帳號的紀錄；IP 的失敗次數不清，不然壞人登入自己的帳號就能把 IP 的次數歸零
+        clear_attempts(conn, "login", account_key)
 
         token = new_token()
         expires = now + timedelta(days=SESSION_DAYS)
@@ -196,8 +248,8 @@ def update_me(body: UpdateProfileBody, authorization: Optional[str] = Header(Non
             name = body.name.strip()
             if not name:
                 raise HTTPException(status_code=400, detail="姓名不能空白")
-            if len(name) > 30:
-                raise HTTPException(status_code=400, detail="姓名最多 30 個字")
+            if len(name) > MAX_NAME_LENGTH:
+                raise HTTPException(status_code=400, detail=f"姓名最多 {MAX_NAME_LENGTH} 個字")
         if body.phone is not None:
             phone = normalize_phone(body.phone)
         conn.execute("UPDATE users SET name = ?, phone = ? WHERE id = ?", (name, phone, row["id"]))
@@ -209,15 +261,26 @@ def update_me(body: UpdateProfileBody, authorization: Optional[str] = Header(Non
 
 
 @router.post("/change-password")
-def change_password(body: ChangePasswordBody, authorization: Optional[str] = Header(None)):
+def change_password(body: ChangePasswordBody, request: Request,
+                    authorization: Optional[str] = Header(None)):
     """修改密碼：要輸入目前密碼；改完後，其他裝置上的登入會失效（這台保持登入）。"""
     conn = get_connection()
     try:
         row = require_user(conn, authorization)
-        if not verify_password(body.currentPassword, row["password_hash"]):
-            raise HTTPException(status_code=400, detail="目前密碼不正確")
-        if len(body.newPassword) < MIN_PASSWORD_LENGTH:
-            raise HTTPException(status_code=400, detail=f"新密碼至少要 {MIN_PASSWORD_LENGTH} 個字元")
+        now = datetime.now().replace(microsecond=0)
+        ip = client_ip(request)
+        account_key = f"{row['email']}|{ip}"
+        # 跟登入共用失敗次數：拿到別人登入狀態的人，也不能在這裡一直猜目前密碼
+        ensure_not_locked(conn, "login_ip", ip, now, IP_LOCKED_MESSAGE)
+        ensure_not_locked(conn, "login", account_key, now, LOCKED_MESSAGE)
+        if len(body.currentPassword) > MAX_PASSWORD_LENGTH or \
+                not verify_password(body.currentPassword, row["password_hash"]):
+            check_password_failure(conn, account_key, ip, now, wrong_message="目前密碼不正確",
+                                   wrong_status=400)
+        clear_attempts(conn, "login", account_key)
+        problem = new_password_problem(body.newPassword, row["email"])
+        if problem:
+            raise HTTPException(status_code=400, detail=problem.replace("密碼", "新密碼", 1))
         if body.newPassword == body.currentPassword:
             raise HTTPException(status_code=400, detail="新密碼不能跟目前密碼一樣")
         conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",

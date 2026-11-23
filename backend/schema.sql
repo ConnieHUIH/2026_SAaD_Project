@@ -6,6 +6,8 @@
 
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS failed_attempts;
+DROP TABLE IF EXISTS reservation_sources;
 DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS reservations;
 DROP TABLE IF EXISTS lockers;
@@ -134,4 +136,52 @@ CREATE TABLE sessions (
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at  TEXT    NOT NULL,
     expires_at  TEXT    NOT NULL
+);
+
+
+-- =============================================================
+-- @@ 自動補上 @@（這一行是 init_db.py 找這一段用的記號，請不要改）
+-- 第 7 版之後新增的索引與資料表，都寫成 IF NOT EXISTS：
+--   - 重建資料庫時，跟上面的資料表一起建立
+--   - 已經有資料的資料庫，後端啟動時只會執行這一段把缺的補上，不會清空資料
+-- 所以在這一段「新增」索引或資料表不用改 SCHEMA_VERSION；改到上面的資料表才要 +1
+-- =============================================================
+
+-- 只收「還會佔用櫃位」的訂單（待付款、已付款、使用中）的索引。
+-- 首頁每格櫃子都要問一次「現在有沒有被佔用」，歷史訂單（已取件、已取消…）越積越多，
+-- 沒有這個索引每次都要把歷史訂單全部翻一遍；有了它只看進行中的幾筆（availability.py 的條件要對得上）
+CREATE INDEX IF NOT EXISTS idx_reservations_active
+    ON reservations (locker_id, start_time, end_time)
+    WHERE status IN ('pending_payment', 'paid', 'in_use');
+
+-- 預約查看頁：找「某個使用者」的訂單
+CREATE INDEX IF NOT EXISTS idx_reservations_user ON reservations (user_id, created_at);
+
+-- 每次寫入前都要找出「待付款、已超過 10 分鐘」的訂單改成逾時（reservations.expire_stale_holds）
+CREATE INDEX IF NOT EXISTS idx_reservations_pending
+    ON reservations (hold_expires_at)
+    WHERE status = 'pending_payment';
+
+-- 次數紀錄：防止有人用程式一直猜密碼、大量註冊（見 throttle.py 的對照表）
+--   kind = 'login'       key 是「Email|IP」（登入、修改密碼時輸入目前密碼）
+--   kind = 'login_ip'    key 是 IP（同一個 IP 登入失敗的總次數）
+--   kind = 'unlock'      key 是訂單編號（開櫃密碼）
+--   kind = 'register_ip' key 是 IP（同一個 IP 註冊的次數）
+CREATE TABLE IF NOT EXISTS failed_attempts (
+    kind            TEXT    NOT NULL,
+    key             TEXT    NOT NULL,
+    fail_count      INTEGER NOT NULL,
+    first_failed_at TEXT    NOT NULL,         -- 這一輪第一次（失敗或註冊）的時間
+    locked_until    TEXT,                     -- 鎖定到什麼時候；NULL = 沒有被鎖
+    PRIMARY KEY (kind, key)
+);
+
+-- 待付款訂單是從哪個 IP 下的：限制「同一個 IP 同時保留幾格待付款」，
+-- 擋「註冊一堆假帳號、每個帳號佔 1 格」（見 reservations.py 的 MAX_PENDING_PER_IP）
+-- - IP 也算個人資料，只在訂單待付款期間保留；付款、取消、逾時之後就會被清掉
+-- - 另外開一張表而不是在 reservations 加欄位：這樣舊的資料庫不用重建就能補上
+-- - 不幫 ip 建索引：查詢時從「待付款」的訂單（同一時間只有幾筆）找過來最快
+CREATE TABLE IF NOT EXISTS reservation_sources (
+    reservation_id  INTEGER PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE,
+    ip              TEXT    NOT NULL
 );

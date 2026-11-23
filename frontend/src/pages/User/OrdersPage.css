@@ -108,6 +108,15 @@
   font-weight: 600;
 }
 
+/* 訂單編號:等寬字型,英數字比較好對照;點一下整串選取 */
+.order-details dd.order-no {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  user-select: all;
+}
+
 .order-extra {
   font-weight: 400;
   font-size: 14px;

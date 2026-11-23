@@ -14,6 +14,9 @@ MAX_RESERVATION_HOURS = 24  # 單次預約最長時數
 OVERDUE_STORAGE_DAYS = 30    # 逾期移出後，繼續收費保管的天數上限
 PAYMENT_HOLD_MINUTES = 10    # 下單後保留櫃位等付款的分鐘數（組上決定）
 START_GRACE_MINUTES = 5      # 開始時間可以比現在早幾分鐘（避免前端送出「現在」時差幾秒被擋）
+MAX_ACTIVE_RESERVATIONS = 3  # 每人同時最多幾筆「已付款、使用中」的預約（防止一個人佔走大量櫃位，組上可調整）
+MAX_PENDING_PER_IP = 3       # 同一個 IP 同時最多保留幾格待付款（擋「註冊一堆假帳號、每個佔 1 格」）
+                             # 同一個 Wi-Fi 的人會共用 IP，人多的地方可能要調高（見 throttle.py 說明）
 
 # 訂單狀態的中文說明（API 回傳 statusText 用）
 STATUS_TEXT = {

@@ -15,6 +15,28 @@ from security import hash_password
 from seed_data import LOCKER_SIZES, PAYMENT_METHODS, STATIONS, USERS
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
+UPGRADE_MARKER = "@@ 自動補上 @@"
+
+
+def upgrade_db():
+    """
+    後端每次啟動都會執行（不會清空資料）：
+    1. 執行 schema.sql 最下面「自動補上」那一段，把新增的索引、資料表補進舊的資料庫
+    2. 把資料庫切成 WAL 模式：有人在寫入時，其他人還是可以同時讀取（預設模式寫入時讀取要排隊）
+       WAL 模式會在 locker.db 旁邊多出 locker.db-wal、locker.db-shm 兩個暫存檔，是正常的
+    """
+    schema = SCHEMA_PATH.read_text(encoding="utf-8")
+    marker_at = schema.find(UPGRADE_MARKER)
+    if marker_at == -1:
+        raise RuntimeError(f"schema.sql 裡找不到「{UPGRADE_MARKER}」記號")
+    upgrade_sql = schema[schema.find("\n", marker_at) + 1:]
+
+    conn = get_connection()
+    try:
+        conn.executescript(upgrade_sql)
+        conn.execute("PRAGMA journal_mode = WAL")
+    finally:
+        conn.close()
 
 
 def init_db():

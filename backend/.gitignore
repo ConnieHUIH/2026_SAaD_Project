@@ -6,3 +6,6 @@ __pycache__/
 # 本機資料庫：每個人用 python init_db.py 自己產生，不要上傳
 *.db
 *.db-journal
+# WAL 模式執行時，資料庫旁邊會多出這兩個暫存檔
+*.db-wal
+*.db-shm

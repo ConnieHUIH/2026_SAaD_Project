@@ -5,6 +5,7 @@ import StepBar from '../../components/ui/StepBar'
 import WarningIcon from '../../components/ui/ReceiptPage/WarningIcon'
 import PaymentModal from '../../components/ui/ReceiptPage/PaymentModal'
 import PaymentTimer from '../../components/ui/PaymentTimer'
+import { authHeader } from '../../utils/auth'
 import './ReceiptPage.css'
 
 const PAY_CODE = {
@@ -95,7 +96,8 @@ export default function ReceiptPage() {
     try {
       const res = await fetch(`/api/reservations/${order.orderNo}/pay`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // 後端只讓訂單本人付款,要帶登入憑證
+        headers: { 'Content-Type': 'application/json', ...authHeader() },
         body: JSON.stringify({ paymentMethod: PAY_CODE[selectedPay] })
       })
       const data = await res.json().catch(() => ({}))

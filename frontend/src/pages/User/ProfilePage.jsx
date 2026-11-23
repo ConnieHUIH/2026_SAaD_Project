@@ -164,13 +164,13 @@ export default function ProfilePage() {
             </div>
             <div className="account-field">
               <label htmlFor="pw-next">新密碼</label>
-              <input id="pw-next" type="password" autoComplete="new-password" minLength={6} required
-                     placeholder="至少 6 個字元"
+              <input id="pw-next" type="password" autoComplete="new-password" minLength={8} required
+                     placeholder="至少 8 個字元，不能用常見密碼"
                      value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
             </div>
             <div className="account-field">
               <label htmlFor="pw-confirm">再輸入一次新密碼</label>
-              <input id="pw-confirm" type="password" autoComplete="new-password" minLength={6} required
+              <input id="pw-confirm" type="password" autoComplete="new-password" minLength={8} required
                      value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
             </div>
 

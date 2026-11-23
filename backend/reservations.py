@@ -4,25 +4,38 @@
 組上決定的規則：
 - 使用者自己選要哪一格櫃子（傳 lockerId）
 - 下單後 10 分鐘內沒付款，訂單自動失效、櫃位釋出
-- 有帶登入 token 就記在登入的人名下；沒帶的話先記在「示範使用者」名下（過渡期，前端都接上登入後可改成必須登入）
+
+資安規則：
+- 下單、查詢、付款、取消、刪除紀錄都要登入，而且只能操作自己的訂單（管理者可以看全部）
+  別人的訂單一律回「找不到這筆訂單」，不透露這個編號存不存在
+- 訂單編號用隨機碼（例如 SAAD-20261123-K7Q2M9），沒辦法照順序猜出別人的編號
+- 每人同時只能有 1 筆待付款（再下單會自動取消前一筆）；已付款、使用中最多 MAX_ACTIVE_RESERVATIONS 筆
+- 同一個 IP 同時最多保留 MAX_PENDING_PER_IP 格待付款：擋「註冊一堆假帳號、每個帳號佔 1 格」
+- 開櫃密碼錯太多次會暫時鎖住這筆訂單（見 throttle.py）
+  開櫃是在櫃位現場操作，憑的是開櫃密碼，所以這支不需要登入
 """
 
 import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
-from auth import find_user_by_token, require_user
+from auth import require_user
 from availability import LOCKER_BLOCKED_SQL
 from db import get_connection
-from rules import (PAYMENT_HOLD_MINUTES, STATUS_TEXT, billable_hours, calculate_amount,
-                   fmt, parse, to_iso, to_local_naive, validate_booking_time)
+from rules import (MAX_ACTIVE_RESERVATIONS, MAX_PENDING_PER_IP, PAYMENT_HOLD_MINUTES, STATUS_TEXT,
+                   billable_hours, calculate_amount, fmt, parse, to_iso, to_local_naive,
+                   validate_booking_time)
+from throttle import clear_attempts, client_ip, ensure_not_locked, record_attempt
 
 router = APIRouter(prefix="/api/reservations", tags=["預約"])
 
-DEMO_USER_EMAIL = "demo@example.com"   # 沒登入時，訂單記在這個帳號名下
+# 訂單編號隨機碼用的字元：去掉容易看錯的 0/O、1/I/L
+ORDER_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+ORDER_CODE_LENGTH = 6          # 31^6 ≈ 8.9 億種組合
+MAX_ACCESS_CODE_LENGTH = 20    # 開櫃密碼是 6 位數，太長的輸入直接當錯誤
 
 
 # -------------------------------------------------------------
@@ -81,14 +94,39 @@ def fetch_row(conn, order_no):
     return row
 
 
+def fetch_own_row(conn, order_no, user):
+    """
+    查訂單，但只能查自己的（管理者可以查全部）。
+    別人的訂單也回 404「找不到」，不回 403「不是你的」：才不會讓人知道這個編號確實存在。
+    """
+    row = conn.execute(DETAIL_SQL, (order_no,)).fetchone()
+    if row is None or (row["user_id"] != user["id"] and user["role"] != "admin"):
+        raise HTTPException(status_code=404, detail="找不到這筆訂單")
+    return row
+
+
+def new_order_no(conn, now):
+    """產生訂單編號：SAAD-日期-6 碼隨機碼，例如 SAAD-20261123-K7Q2M9（萬一重複就再抽一次）。"""
+    while True:
+        code = "".join(secrets.choice(ORDER_CODE_CHARS) for _ in range(ORDER_CODE_LENGTH))
+        order_no = f"SAAD-{now:%Y%m%d}-{code}"
+        if conn.execute("SELECT 1 FROM reservations WHERE order_no = ?", (order_no,)).fetchone() is None:
+            return order_no
+
+
 def effective_status(row, now):
     """
     資料庫存的狀態 + 現在時間 → 給使用者看的狀態。
-    已付款、但預約時段結束都沒來寄物 → missed（逾期未使用）：歸到歷史紀錄、櫃位釋出、不能取消。
-    （不另外寫回資料庫，避免改資料表結構；首頁空位的計算本來就不會把這種訂單算進去）
+    - 已付款、但預約時段結束都沒來寄物 → missed（逾期未使用）：歸到歷史紀錄、櫃位釋出、不能取消
+    - 待付款、超過 10 分鐘保留期限 → expired（逾時未付款）
+      資料庫裡要等下一次有人寫入（下單、付款…）才會真的改成 expired，查詢時先依時間判斷，
+      這樣查詢就不用拿寫入鎖（見 run_read）
+    （不另外寫回資料庫；首頁空位的計算本來就不會把這兩種訂單算進去）
     """
     if row["status"] == "paid" and parse(row["end_time"]) <= now:
         return "missed"
+    if row["status"] == "pending_payment" and parse(row["hold_expires_at"]) <= now:
+        return "expired"
     return row["status"]
 
 
@@ -114,7 +152,7 @@ def to_detail(row):
         "pricePerHour": row["price_per_hour"],
         "amount": row["amount"],
         "extraAmount": row["extra_amount"],
-        "holdExpiresAt": to_iso(row["hold_expires_at"]) if row["status"] == "pending_payment" else None,
+        "holdExpiresAt": to_iso(row["hold_expires_at"]) if status == "pending_payment" else None,
         "paymentMethod": row["payment_method"],
         "paidAt": to_iso(row["paid_at"]),
         "accessCode": row["access_code"] if show_code else None,
@@ -122,6 +160,18 @@ def to_detail(row):
         "pickedUpAt": to_iso(row["picked_up_at"]),
         "createdAt": to_iso(row["created_at"]),
     }
+
+
+def run_read(work):
+    """
+    只查詢、不改資料的 API 用：不拿寫入鎖，所以很多人同時看「預約查看」也不會卡住下單。
+    （以前查詢也用 run_write，人一多大家都在排同一把鎖，等太久就回 500）
+    """
+    conn = get_connection()
+    try:
+        return work(conn, now_dt())
+    finally:
+        conn.close()
 
 
 def run_write(work):
@@ -149,11 +199,15 @@ def run_write(work):
 # -------------------------------------------------------------
 
 @router.post("", status_code=201)
-def create_reservation(body: CreateReservationBody, authorization: Optional[str] = Header(None)):
+def create_reservation(body: CreateReservationBody, request: Request,
+                       authorization: Optional[str] = Header(None)):
     """
     建立訂單（租借頁「選好櫃子」）。成功後狀態是待付款，櫃位保留 10 分鐘。
-    有帶 Authorization: Bearer <token> 就記在登入的人名下。
+    要登入（Authorization: Bearer <token>），訂單記在登入的人名下。
+    同一個人前一筆還沒付款的訂單會自動取消（每人同時只能保留 1 格等付款）。
+    同一個 IP 同時最多保留 MAX_PENDING_PER_IP 格待付款。
     """
+    ip = client_ip(request)
     if not body.agreeTerms:
         raise HTTPException(status_code=400,
                             detail="請先同意置物櫃使用注意事項（嚴禁寄放易腐、易燃及任何危險物品）")
@@ -161,7 +215,7 @@ def create_reservation(body: CreateReservationBody, authorization: Optional[str]
     end = to_local_naive(body.end).replace(microsecond=0)
 
     def work(conn, now):
-        current_user = find_user_by_token(conn, authorization)   # token 無效會直接回 401
+        user = require_user(conn, authorization)   # 沒登入或 token 失效回 401
         locker = conn.execute("""
             SELECT l.id, l.status, ls.price_per_hour, s.service_start, s.service_end
             FROM lockers l
@@ -178,6 +232,37 @@ def create_reservation(body: CreateReservationBody, authorization: Optional[str]
         if errors:
             raise HTTPException(status_code=400, detail="；".join(errors))
 
+        # 已付款（還沒結束）、使用中的預約有上限
+        active = conn.execute("""
+            SELECT COUNT(*) FROM reservations
+            WHERE user_id = ? AND ((status = 'paid' AND end_time > ?) OR status = 'in_use')""",
+            (user["id"], fmt(now))).fetchone()[0]
+        if active >= MAX_ACTIVE_RESERVATIONS:
+            raise HTTPException(status_code=409,
+                                detail=f"同時最多只能有 {MAX_ACTIVE_RESERVATIONS} 筆已付款或使用中的預約，"
+                                       "請等其中一筆結束或取消後再預約")
+
+        # 取消自己前一筆還沒付款的訂單：每人同時只保留 1 格等付款，避免有人一直下單佔櫃位。
+        # 放在檢查櫃位之前，使用者回上一頁重選同一格時才不會被自己的舊訂單擋住；
+        # 後面如果檢查失敗，整個交易會 rollback，舊訂單也會還原
+        conn.execute("UPDATE reservations SET status = 'cancelled' "
+                     "WHERE user_id = ? AND status = 'pending_payment'", (user["id"],))
+
+        # 已經不是待付款的訂單（付款、取消、逾時了）不用再記 IP：清掉，IP 也算個人資料
+        conn.execute("""
+            DELETE FROM reservation_sources WHERE reservation_id NOT IN
+                (SELECT id FROM reservations WHERE status = 'pending_payment')""")
+        # 同一個 IP 保留中的待付款（不管是哪個帳號下的）
+        pending_from_ip = conn.execute("""
+            SELECT COUNT(*) FROM reservations r
+            JOIN reservation_sources src ON src.reservation_id = r.id
+            WHERE r.status = 'pending_payment' AND r.hold_expires_at > ? AND src.ip = ?""",
+            (fmt(now), ip)).fetchone()[0]
+        if pending_from_ip >= MAX_PENDING_PER_IP:
+            raise HTTPException(status_code=429,
+                                detail=f"這個網路目前已有 {pending_from_ip} 筆待付款的預約，"
+                                       f"請先完成付款，或等 {PAYMENT_HOLD_MINUTES} 分鐘內未付款的訂單自動釋出後再試")
+
         blocked = conn.execute(
             f"SELECT {LOCKER_BLOCKED_SQL} AS blocked FROM lockers l WHERE l.id = :locker_id",
             {"locker_id": body.lockerId, "start": fmt(start), "end": fmt(end), "now": fmt(now)},
@@ -185,21 +270,18 @@ def create_reservation(body: CreateReservationBody, authorization: Optional[str]
         if blocked:
             raise HTTPException(status_code=409, detail="這格在你選的時段已被預約，請選其他櫃位或時段")
 
-        if current_user is not None:
-            user_id = current_user["id"]
-        else:
-            user_id = conn.execute("SELECT id FROM users WHERE email = ?", (DEMO_USER_EMAIL,)).fetchone()["id"]
-        next_id = conn.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM reservations").fetchone()[0]
-        order_no = f"SAAD-{now:%Y%m%d}-{next_id:05d}"
+        order_no = new_order_no(conn, now)
 
-        conn.execute("""
+        reservation_id = conn.execute("""
             INSERT INTO reservations
                 (order_no, user_id, locker_id, start_time, end_time, amount,
                  status, hold_expires_at, created_at)
             VALUES (?, ?, ?, ?, ?, ?, 'pending_payment', ?, ?)""",
-            (order_no, user_id, body.lockerId, fmt(start), fmt(end),
+            (order_no, user["id"], body.lockerId, fmt(start), fmt(end),
              calculate_amount(locker["price_per_hour"], start, end),
-             fmt(now + timedelta(minutes=PAYMENT_HOLD_MINUTES)), fmt(now)))
+             fmt(now + timedelta(minutes=PAYMENT_HOLD_MINUTES)), fmt(now))).lastrowid
+        conn.execute("INSERT INTO reservation_sources (reservation_id, ip) VALUES (?, ?)",
+                     (reservation_id, ip))
         return to_detail(fetch_row(conn, order_no))
 
     return run_write(work)
@@ -214,20 +296,25 @@ def list_my_reservations(authorization: Optional[str] = Header(None)):
                             (user["id"],)).fetchall()
         return [to_detail(row) for row in rows]
 
-    return run_write(work)
+    return run_read(work)
 
 
 @router.get("/{order_no}")
-def get_reservation(order_no: str):
-    """查詢訂單（憑證頁、付款頁、確認頁）。"""
-    return run_write(lambda conn, now: to_detail(fetch_row(conn, order_no)))
+def get_reservation(order_no: str, authorization: Optional[str] = Header(None)):
+    """查詢訂單（憑證頁、付款頁、確認頁）。要登入，只能查自己的訂單。"""
+    def work(conn, now):
+        user = require_user(conn, authorization)
+        return to_detail(fetch_own_row(conn, order_no, user))
+
+    return run_read(work)
 
 
 @router.post("/{order_no}/pay")
-def pay_reservation(order_no: str, body: PayBody):
-    """模擬付款（付款頁）。成功後狀態是已付款，並產生 6 位數開櫃密碼。"""
+def pay_reservation(order_no: str, body: PayBody, authorization: Optional[str] = Header(None)):
+    """模擬付款（付款頁）。要登入，只能付自己的訂單。成功後狀態是已付款，並產生 6 位數開櫃密碼。"""
     def work(conn, now):
-        row = fetch_row(conn, order_no)
+        user = require_user(conn, authorization)
+        row = fetch_own_row(conn, order_no, user)
         if row["status"] == "expired":
             raise HTTPException(status_code=409,
                                 detail=f"訂單已超過 {PAYMENT_HOLD_MINUTES} 分鐘未付款而失效，請重新預約")
@@ -256,14 +343,25 @@ def unlock_locker(order_no: str, body: UnlockBody):
     模擬開櫃（開櫃模擬頁）。
     - 已付款 → 第一次開櫃：放入物品，狀態變成使用中（只能在預約時段內）
     - 使用中 → 第二次開櫃：取出物品，狀態變成已取件，密碼失效；超過結束時間會加收費用
+    在櫃位現場操作，憑開櫃密碼開櫃，不需要登入；同一筆訂單密碼錯 5 次會暫停開櫃 15 分鐘。
     """
     def work(conn, now):
         row = fetch_row(conn, order_no)
         if row["status"] not in ("paid", "in_use"):
             raise HTTPException(status_code=409,
                                 detail=f"密碼已失效（訂單狀態：{STATUS_TEXT[row['status']]}）")
-        if not secrets.compare_digest(body.accessCode, row["access_code"] or ""):
-            raise HTTPException(status_code=403, detail="開櫃密碼錯誤")
+        ensure_not_locked(conn, "unlock", order_no, now, "開櫃密碼錯誤次數過多，這筆訂單暫停開櫃")
+
+        code = body.accessCode
+        # 用 bytes 比對：字串裡有中文等非英數字時，compare_digest 會出錯
+        if len(code) > MAX_ACCESS_CODE_LENGTH or not secrets.compare_digest(
+                code.encode("utf-8"), (row["access_code"] or "").encode("utf-8")):
+            left = record_attempt(conn, "unlock", order_no, now)
+            conn.commit()   # 先存下失敗次數，下一行回錯誤時才不會被 rollback 掉
+            if left:
+                raise HTTPException(status_code=403, detail=f"開櫃密碼錯誤（還可以再試 {left} 次）")
+            raise HTTPException(status_code=403, detail="開櫃密碼錯誤次數過多，這筆訂單暫停開櫃 15 分鐘")
+        clear_attempts(conn, "unlock", order_no)
 
         start, end = parse(row["start_time"]), parse(row["end_time"])
         if row["status"] == "paid":
@@ -293,10 +391,11 @@ def unlock_locker(order_no: str, body: UnlockBody):
 
 
 @router.post("/{order_no}/cancel")
-def cancel_reservation(order_no: str):
-    """取消訂單（還沒放入物品前才能取消），櫃位立即釋出。"""
+def cancel_reservation(order_no: str, authorization: Optional[str] = Header(None)):
+    """取消訂單（還沒放入物品前才能取消），櫃位立即釋出。要登入，只能取消自己的訂單。"""
     def work(conn, now):
-        row = fetch_row(conn, order_no)
+        user = require_user(conn, authorization)
+        row = fetch_own_row(conn, order_no, user)
         if row["status"] == "in_use":
             raise HTTPException(status_code=409, detail="已經放入物品，請先開櫃取件")
         if effective_status(row, now) == "missed":
@@ -309,14 +408,13 @@ def cancel_reservation(order_no: str):
 
     return run_write(work)
 
+
 @router.delete("/{order_no}")
 def hide_reservation(order_no: str, authorization: Optional[str] = Header(None)):
     """使用者刪除紀錄:只隱藏於使用者畫面,不真的刪除資料。只有逾時未付款、已取消可刪。"""
     def work(conn, now):
         user = require_user(conn, authorization)
-        row = fetch_row(conn, order_no)
-        if row["user_id"] != user["id"]:
-            raise HTTPException(status_code=403, detail="這不是你的訂單")
+        row = fetch_own_row(conn, order_no, user)   # 別人的訂單回 404
         if row["status"] not in ("expired", "cancelled"):
             raise HTTPException(status_code=409, detail="這筆訂單不能刪除")
         conn.execute("UPDATE reservations SET hidden_by_user = 1 WHERE order_no = ?", (order_no,))

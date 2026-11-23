@@ -8,12 +8,13 @@ API 文件與測試頁：http://localhost:8000/docs
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from availability import LOCKER_BLOCKED_SQL
 from db import SCHEMA_VERSION, get_connection, get_db_version
-from init_db import init_db
+from init_db import init_db, upgrade_db
 from auth import router as auth_router
 from reservations import router as reservations_router
 from rules import (billable_hours, calculate_amount, fmt, to_local_naive,
@@ -30,6 +31,8 @@ elif _db_version != SCHEMA_VERSION:
     print(f"資料庫結構已更新（第 {_db_version} 版 → 第 {SCHEMA_VERSION} 版），"
           "重新建立 locker.db（舊資料會清空）…")
     init_db()
+# 補上新增的索引、資料表，並切成 WAL 模式（不會清空資料，見 init_db.upgrade_db）
+upgrade_db()
 
 app = FastAPI(title="台北捷運置物櫃預約系統 API", version="0.4.0")
 
@@ -40,6 +43,23 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 請求大小上限：這個系統送的都是很小的 JSON，超過 1MB 一定不正常，
+# 在讀進記憶體之前就拒絕（不然有人一直送幾百 MB 的請求就能把伺服器記憶體吃光）
+MAX_BODY_BYTES = 1024 * 1024
+
+
+@app.middleware("http")
+async def limit_body_size(request: Request, call_next):
+    length = request.headers.get("content-length")
+    if length is not None:
+        if not length.isdigit() or int(length) > MAX_BODY_BYTES:
+            return JSONResponse(status_code=413, content={"detail": "送出的資料太大"})
+    elif "chunked" in request.headers.get("transfer-encoding", "").lower():
+        # 分段傳送、事先不告訴我們有多大的請求：一般瀏覽器不會這樣送，直接拒絕
+        return JSONResponse(status_code=411, content={"detail": "請求需要提供資料大小（Content-Length）"})
+    return await call_next(request)
+
 
 # 登入相關 API 寫在 auth.py，預約相關寫在 reservations.py
 app.include_router(auth_router)
@@ -63,6 +83,7 @@ SELECT
     COALESCE(SUM(CASE WHEN {LOCKER_BLOCKED_SQL} THEN 1 ELSE 0 END), 0) AS used
 FROM zones z
 LEFT JOIN lockers l ON l.zone_id = z.id
+WHERE :station_id IS NULL OR z.station_id = :station_id
 GROUP BY z.id, l.size
 ORDER BY z.sort_order, z.id
 """
@@ -74,15 +95,19 @@ def now_window():
     return {"start": fmt(now), "end": fmt(now + timedelta(seconds=1)), "now": fmt(now)}
 
 
-def load_stations():
-    """回傳所有站點。格式和前端 stores.js 的 STORES 一樣，另外多了位置與服務時間。"""
+def load_stations(station_id=None):
+    """
+    回傳所有站點。格式和前端 stores.js 的 STORES 一樣，另外多了位置與服務時間。
+    有給 station_id 就只算那一站（租借頁只需要一站，不用把全部站點都算一遍）。
+    """
     conn = get_connection()
     try:
         station_rows = conn.execute(
             """SELECT id, name, address, line, lat, lng, service_start, service_end
-               FROM stations ORDER BY sort_order"""
+               FROM stations WHERE :station_id IS NULL OR id = :station_id ORDER BY sort_order""",
+            {"station_id": station_id},
         ).fetchall()
-        usage_rows = conn.execute(ZONE_USAGE_SQL, now_window()).fetchall()
+        usage_rows = conn.execute(ZONE_USAGE_SQL, {**now_window(), "station_id": station_id}).fetchall()
     finally:
         conn.close()
 
@@ -116,10 +141,10 @@ def load_stations():
 
 
 def find_station(station_id):
-    for station in load_stations():
-        if station["id"] == station_id:
-            return station
-    raise HTTPException(status_code=404, detail="找不到這個站點")
+    stations = load_stations(station_id)
+    if not stations:
+        raise HTTPException(status_code=404, detail="找不到這個站點")
+    return stations[0]
 
 
 # -------------------------------------------------------------
