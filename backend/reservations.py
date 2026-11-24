@@ -3,7 +3,7 @@
 
 組上決定的規則：
 - 使用者自己選要哪一格櫃子（傳 lockerId）
-- 下單後 10 分鐘內沒付款，訂單自動失效、櫃位釋出
+- 下單後沒在保留時間內付款（預設 10 分鐘，管理者後台可調），訂單自動失效、櫃位釋出
 
 資安規則：
 - 下單、查詢、付款、取消、刪除紀錄都要登入，而且只能操作自己的訂單（管理者可以看全部）
@@ -22,12 +22,13 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
-from auth import require_user
+from auth import ensure_not_suspended, require_user
 from availability import LOCKER_BLOCKED_SQL
 from db import get_connection
-from rules import (MAX_ACTIVE_RESERVATIONS, MAX_PENDING_PER_IP, PAYMENT_HOLD_MINUTES, STATUS_TEXT,
+from rules import (MAX_ACTIVE_RESERVATIONS, MAX_PENDING_PER_IP, STATUS_TEXT,
                    billable_hours, calculate_amount, fmt, parse, to_iso, to_local_naive,
                    validate_booking_time)
+from settings import get_settings
 from throttle import clear_attempts, client_ip, ensure_not_locked, record_attempt
 
 router = APIRouter(prefix="/api/reservations", tags=["預約"])
@@ -216,6 +217,9 @@ def create_reservation(body: CreateReservationBody, request: Request,
 
     def work(conn, now):
         user = require_user(conn, authorization)   # 沒登入或 token 失效回 401
+        ensure_not_suspended(conn, user)            # 被停權的會員不能預約
+        settings = get_settings(conn)               # 後台可以改的參數：付款保留時間、單次上限
+        hold_minutes = settings["payment_hold_minutes"]
         locker = conn.execute("""
             SELECT l.id, l.status, ls.price_per_hour, s.service_start, s.service_end
             FROM lockers l
@@ -228,7 +232,8 @@ def create_reservation(body: CreateReservationBody, request: Request,
         if locker["status"] == "maintenance":
             raise HTTPException(status_code=409, detail="這格櫃位維修中，請選其他櫃位")
 
-        errors = validate_booking_time(start, end, locker["service_start"], locker["service_end"], now)
+        errors = validate_booking_time(start, end, locker["service_start"], locker["service_end"], now,
+                                       max_hours=settings["max_booking_hours"])
         if errors:
             raise HTTPException(status_code=400, detail="；".join(errors))
 
@@ -261,7 +266,7 @@ def create_reservation(body: CreateReservationBody, request: Request,
         if pending_from_ip >= MAX_PENDING_PER_IP:
             raise HTTPException(status_code=429,
                                 detail=f"這個網路目前已有 {pending_from_ip} 筆待付款的預約，"
-                                       f"請先完成付款，或等 {PAYMENT_HOLD_MINUTES} 分鐘內未付款的訂單自動釋出後再試")
+                                       f"請先完成付款，或等 {hold_minutes} 分鐘內未付款的訂單自動釋出後再試")
 
         blocked = conn.execute(
             f"SELECT {LOCKER_BLOCKED_SQL} AS blocked FROM lockers l WHERE l.id = :locker_id",
@@ -279,7 +284,7 @@ def create_reservation(body: CreateReservationBody, request: Request,
             VALUES (?, ?, ?, ?, ?, ?, 'pending_payment', ?, ?)""",
             (order_no, user["id"], body.lockerId, fmt(start), fmt(end),
              calculate_amount(locker["price_per_hour"], start, end),
-             fmt(now + timedelta(minutes=PAYMENT_HOLD_MINUTES)), fmt(now))).lastrowid
+             fmt(now + timedelta(minutes=hold_minutes)), fmt(now))).lastrowid
         conn.execute("INSERT INTO reservation_sources (reservation_id, ip) VALUES (?, ?)",
                      (reservation_id, ip))
         return to_detail(fetch_row(conn, order_no))
@@ -315,9 +320,9 @@ def pay_reservation(order_no: str, body: PayBody, authorization: Optional[str] =
     def work(conn, now):
         user = require_user(conn, authorization)
         row = fetch_own_row(conn, order_no, user)
+        ensure_not_suspended(conn, user)
         if row["status"] == "expired":
-            raise HTTPException(status_code=409,
-                                detail=f"訂單已超過 {PAYMENT_HOLD_MINUTES} 分鐘未付款而失效，請重新預約")
+            raise HTTPException(status_code=409, detail="訂單已超過付款保留時間而失效，請重新預約")
         if row["status"] != "pending_payment":
             raise HTTPException(status_code=409,
                                 detail=f"這筆訂單目前是「{STATUS_TEXT[row['status']]}」，不能付款")

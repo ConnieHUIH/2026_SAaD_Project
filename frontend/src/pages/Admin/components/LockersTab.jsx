@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 export default function LockersTab({
   stations,
@@ -8,8 +8,13 @@ export default function LockersTab({
   onToggleMaintenance,
   onEmergencyUnlock,
   onMoveToStorage,
+  settings,
   showToast,
 }) {
+  // 價格從後台設定來（系統設定改了這裡跟著變）
+  const largePrice = settings?.largePricePerHour
+  const smallPrice = settings?.smallPricePerHour
+
   const [selectedSize, setSelectedSize] = useState('all')
   const [selectedStatus, setSelectedStatus] = useState('all')
   const [searchCode, setSearchCode] = useState('')
@@ -44,6 +49,8 @@ export default function LockersTab({
         return <span className="admin-tag tag-in_use">使用中</span>
       case 'paid':
         return <span className="admin-tag tag-paid">已預約待放</span>
+      case 'pending':
+        return <span className="admin-tag tag-paid">保留待付款</span>
       case 'overdue':
         return <span className="admin-tag tag-overdue">逾期未取</span>
       case 'maintenance':
@@ -53,12 +60,28 @@ export default function LockersTab({
     }
   }
 
-  // 執行開櫃
-  const handleConfirmUnlock = () => {
+  // 執行開櫃（後端記錄在操作紀錄；失敗時 AdminPage 會顯示錯誤訊息）
+  const handleConfirmUnlock = async () => {
     if (!unlockModalLocker) return
-    onEmergencyUnlock(unlockModalLocker.id, unlockReason, operatorName)
-    showToast(`已成功對置物櫃【${unlockModalLocker.code}】發送開櫃指令，已記錄站務稽核日誌。`)
-    setUnlockModalLocker(null)
+    if (await onEmergencyUnlock(unlockModalLocker.id, unlockReason, operatorName)) {
+      showToast(`已對置物櫃【${unlockModalLocker.code}】發送開櫃指令，並記錄在操作紀錄。`)
+      setUnlockModalLocker(null)
+      setDetailLocker(null)
+    }
+  }
+
+  // 切換維修
+  const handleMaintenance = async (locker) => {
+    const turningOn = locker.status !== 'maintenance'
+    const result = await onToggleMaintenance(locker.id)
+    if (!result) return
+    if (turningOn) {
+      const affected = result.affectedPaidOrders || 0
+      showToast(`置物櫃【${locker.code}】已設為維修中，暫停預約。` +
+        (affected ? `還有 ${affected} 筆已付款的預約，請聯絡旅客改櫃位。` : ''))
+    } else {
+      showToast(`置物櫃【${locker.code}】已解除維修並開放預約！`)
+    }
     setDetailLocker(null)
   }
 
@@ -105,8 +128,8 @@ export default function LockersTab({
               onChange={(e) => setSelectedSize(e.target.value)}
             >
               <option value="all">所有尺寸規格</option>
-              <option value="large">大格 (20元/時)</option>
-              <option value="small">小格 (10元/時)</option>
+              <option value="large">大格 ({largePrice}元/時)</option>
+              <option value="small">小格 ({smallPrice}元/時)</option>
             </select>
 
             <select
@@ -118,6 +141,7 @@ export default function LockersTab({
               <option value="available">空閒中</option>
               <option value="in_use">使用中</option>
               <option value="paid">已預約待放</option>
+              <option value="pending">保留待付款</option>
               <option value="overdue">逾期未取</option>
               <option value="maintenance">維修中</option>
             </select>
@@ -130,6 +154,7 @@ export default function LockersTab({
           <span style={{ color: '#28a745' }}>空閒中：{lockers.filter((l) => l.status === 'available').length}</span>
           <span style={{ color: '#7da6c3' }}>使用中：{lockers.filter((l) => l.status === 'in_use').length}</span>
           <span style={{ color: '#17a2b8' }}>已預約：{lockers.filter((l) => l.status === 'paid').length}</span>
+          <span style={{ color: '#17a2b8' }}>保留待付款：{lockers.filter((l) => l.status === 'pending').length}</span>
           <span style={{ color: '#dc3545', fontWeight: 600 }}>逾期未取：{lockers.filter((l) => l.status === 'overdue').length}</span>
           <span style={{ color: '#6c757d' }}>維修待檢：{lockers.filter((l) => l.status === 'maintenance').length}</span>
         </div>
@@ -181,11 +206,14 @@ export default function LockersTab({
                     {locker.status === 'paid' && (
                       <span>待存入：{locker.currentUser || '已付款'}</span>
                     )}
+                    {locker.status === 'pending' && (
+                      <span>保留中：{locker.currentUser || '待付款'}</span>
+                    )}
                     {locker.status === 'available' && (
                       <span style={{ color: '#28a745' }}>隨時可借</span>
                     )}
                     {locker.status === 'overdue' && (
-                      <span style={{ color: '#dc3545', fontWeight: 600 }}>逾期 {locker.overdueHours || 24}H</span>
+                      <span style={{ color: '#dc3545', fontWeight: 600 }}>逾期 {locker.overdueHours}H</span>
                     )}
                     {locker.status === 'maintenance' && (
                       <span style={{ color: '#6c757d' }}>停機檢修</span>
@@ -229,7 +257,7 @@ export default function LockersTab({
                 </div>
                 <div>
                   <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>規格尺寸：</span>
-                  <div>{detailLocker.size === 'large' ? '大格 (88x60cm, NT$20/hr)' : '小格 (34x60cm, NT$10/hr)'}</div>
+                  <div>{detailLocker.size === 'large' ? `大格 (88x60cm, NT$${largePrice}/hr)` : `小格 (34x60cm, NT$${smallPrice}/hr)`}</div>
                 </div>
                 <div>
                   <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>當前狀態：</span>
@@ -244,7 +272,7 @@ export default function LockersTab({
               )}
 
               {/* 租用中與逾期資訊 */}
-              {(detailLocker.status === 'in_use' || detailLocker.status === 'paid' || detailLocker.status === 'overdue') && (
+              {detailLocker.orderNo && (
                 <div style={{ padding: '12px', backgroundColor: 'var(--bg)', borderRadius: '8px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ fontWeight: 700, color: '#7da6c3', borderBottom: '1px solid var(--border)', paddingBottom: '6px' }}>
                     當前租用紀錄
@@ -263,7 +291,10 @@ export default function LockersTab({
                   )}
                   {detailLocker.status === 'overdue' && (
                     <div style={{ color: '#dc3545', fontWeight: 600, marginTop: '4px' }}>
-                      注意：已逾期存放 {detailLocker.overdueHours || 24} 小時！依北捷規章應移出保管。
+                      已超過預約結束時間 {detailLocker.overdueHours} 小時（已寄放 {detailLocker.storedHours} 小時）。
+                      {detailLocker.canMoveToStorage
+                        ? '依北捷規章可以移出保管。'
+                        : `寄放滿 ${settings?.autoMoveThresholdHours} 小時後才能移出保管。`}
                     </div>
                   )}
                 </div>
@@ -276,22 +307,14 @@ export default function LockersTab({
                   {detailLocker.status === 'maintenance' ? (
                     <button
                       className="btn-primary-admin"
-                      onClick={() => {
-                        onToggleMaintenance(detailLocker.id)
-                        showToast(`置物櫃【${detailLocker.code}】已解除維修並開放預約！`)
-                        setDetailLocker(null)
-                      }}
+                      onClick={() => handleMaintenance(detailLocker)}
                     >
                       解除維修（恢復開放）
                     </button>
                   ) : (
                     <button
                       className="btn-secondary-admin"
-                      onClick={() => {
-                        onToggleMaintenance(detailLocker.id)
-                        showToast(`置物櫃【${detailLocker.code}】已設為維修中，暫停預約。`)
-                        setDetailLocker(null)
-                      }}
+                      onClick={() => handleMaintenance(detailLocker)}
                     >
                       設為設備維修中
                     </button>
@@ -304,7 +327,7 @@ export default function LockersTab({
                     站務強制遠端開櫃
                   </button>
 
-                  {detailLocker.status === 'overdue' && (
+                  {detailLocker.canMoveToStorage && (
                     <button
                       className="btn-danger-admin"
                       onClick={() => {

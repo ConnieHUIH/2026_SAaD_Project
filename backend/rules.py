@@ -3,16 +3,15 @@
 https://www.metro.taipei/cp.aspx?n=074C9E96AEC24806
 
 1. 使用不滿 1 小時，以 1 小時計費              → billable_hours()、calculate_amount()
-2. 存放逾 24 小時，物品會被移出、繼續收費保管 30 天 → MAX_RESERVATION_HOURS、OVERDUE_STORAGE_DAYS
+2. 存放逾 24 小時，物品會被移出、繼續收費保管 30 天 → MAX_RESERVATION_HOURS、settings.py、admin.py
 3. 車站營運時間內提供寄物、取物（淡水站不限）     → in_service_hours()、validate_time_range()
 """
 
 import math
 from datetime import datetime, timedelta
 
-MAX_RESERVATION_HOURS = 24  # 單次預約最長時數
-OVERDUE_STORAGE_DAYS = 30    # 逾期移出後，繼續收費保管的天數上限
-PAYMENT_HOLD_MINUTES = 10    # 下單後保留櫃位等付款的分鐘數（組上決定）
+MAX_RESERVATION_HOURS = 24  # 單次預約最長時數的上限（官方規定；後台可以設得更短，見 settings.py）
+# 付款保留時間、保管天數、保管費等可以在管理者後台修改的參數，預設值在 settings.py
 START_GRACE_MINUTES = 5      # 開始時間可以比現在早幾分鐘（避免前端送出「現在」時差幾秒被擋）
 MAX_ACTIVE_RESERVATIONS = 3  # 每人同時最多幾筆「已付款、使用中」的預約（防止一個人佔走大量櫃位，組上可調整）
 MAX_PENDING_PER_IP = 3       # 同一個 IP 同時最多保留幾格待付款（擋「註冊一堆假帳號、每個佔 1 格」）
@@ -67,13 +66,13 @@ def in_service_hours(dt, service_start, service_end, is_end=False):
     return service_start <= hhmm < service_end
 
 
-def validate_time_range(start, end, service_start=None, service_end=None):
-    """檢查預約時段，回傳錯誤訊息清單；空清單代表沒問題。"""
+def validate_time_range(start, end, service_start=None, service_end=None, max_hours=MAX_RESERVATION_HOURS):
+    """檢查預約時段，回傳錯誤訊息清單；空清單代表沒問題。max_hours = 後台設定的單次上限。"""
     errors = []
     if end <= start:
         errors.append("結束時間必須晚於開始時間")
-    elif end - start > timedelta(hours=MAX_RESERVATION_HOURS):
-        errors.append(f"單次最多預約 {MAX_RESERVATION_HOURS} 小時")
+    elif end - start > timedelta(hours=max_hours):
+        errors.append(f"單次最多預約 {max_hours} 小時")
 
     if not in_service_hours(start, service_start, service_end):
         errors.append(f"開始（寄物）時間不在服務時間 {service_start}–{service_end} 內")
@@ -82,7 +81,8 @@ def validate_time_range(start, end, service_start=None, service_end=None):
     return errors
 
 
-def validate_booking_time(start, end, service_start=None, service_end=None, now=None):
+def validate_booking_time(start, end, service_start=None, service_end=None, now=None,
+                          max_hours=MAX_RESERVATION_HOURS):
     """建立訂單、查可選櫃位時用：除了 validate_time_range 的檢查，開始時間也不能早於現在。"""
     now = now or datetime.now()
     errors = []
@@ -90,7 +90,7 @@ def validate_booking_time(start, end, service_start=None, service_end=None, now=
         errors.append("開始時間不能早於現在")
     if start > now + timedelta(days=7):
         errors.append("只能預約 7 天內的櫃子")
-    return errors + validate_time_range(start, end, service_start, service_end)
+    return errors + validate_time_range(start, end, service_start, service_end, max_hours)
 
 
 def now_str():

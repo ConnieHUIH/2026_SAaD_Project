@@ -55,6 +55,7 @@ export default function RentPage() {
   const [mode, setMode] = useState('hourly')      // 'hourly' 小時制 | 'daily' 日租
   const [range, setRange] = useState(hourlyRange)
   const [zones, setZones] = useState([])          // 後端回傳的逐格資料
+  const [prices, setPrices] = useState(null)      // 後端回傳的每小時價格 { large, small }(管理者後台可以改)
   const [error, setError] = useState('')
   const [bookError, setBookError] = useState('')
   const [zoneIndex, setZoneIndex] = useState(0)
@@ -84,7 +85,11 @@ export default function RentPage() {
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`)
         return data
       })
-      .then((data) => { setZones(data.zones); setError('') })
+      .then((data) => {
+        setZones(data.zones)
+        setPrices(Object.fromEntries((data.sizes || []).map((s) => [s.size, s.pricePerHour])))
+        setError('')
+      })
       .catch((err) => { setZones([]); setError(err.message) })
   }, [storeId, range.start, range.end])
 
@@ -226,6 +231,7 @@ export default function RentPage() {
             top={HEADER_HEIGHT + 16}
             selectedLocker={selectedLocker}
             zoneName={zone?.name}
+            prices={prices}
             range={range}
             mode={mode}
             error={bookError}

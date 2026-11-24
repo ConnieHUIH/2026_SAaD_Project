@@ -115,6 +115,26 @@ def require_user(conn, authorization):
     return row
 
 
+def require_admin(conn, authorization):
+    """管理者後台的 API 用：沒登入回 401，不是管理者回 403。"""
+    row = require_user(conn, authorization)
+    if row["role"] != "admin":
+        raise HTTPException(status_code=403, detail="只有管理者可以使用這個功能")
+    return row
+
+
+def user_status(conn, user_id):
+    """會員狀態：active（正常）或 suspended（被管理者停權）。"""
+    row = conn.execute("SELECT status FROM user_status WHERE user_id = ?", (user_id,)).fetchone()
+    return row["status"] if row else "active"
+
+
+def ensure_not_suspended(conn, user):
+    """被停權的會員不能預約、付款（還是可以登入查看訂單、到現場取件）。"""
+    if user_status(conn, user["id"]) == "suspended":
+        raise HTTPException(status_code=403, detail="帳號已被停權，暫時無法預約，請洽客服")
+
+
 def check_password_failure(conn, account_key, ip, now, wrong_message="帳號或密碼錯誤", wrong_status=401):
     """
     密碼錯了：帳號（Email|IP）和 IP 各記一次，存起來之後丟出錯誤。

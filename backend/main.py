@@ -15,8 +15,10 @@ from fastapi.responses import JSONResponse
 from availability import LOCKER_BLOCKED_SQL
 from db import SCHEMA_VERSION, get_connection, get_db_version
 from init_db import init_db, upgrade_db
+from admin import router as admin_router
 from auth import router as auth_router
 from reservations import router as reservations_router
+from settings import get_settings
 from rules import (billable_hours, calculate_amount, fmt, to_local_naive,
                    validate_booking_time, validate_time_range)
 
@@ -64,6 +66,7 @@ async def limit_body_size(request: Request, call_next):
 # 登入相關 API 寫在 auth.py，預約相關寫在 reservations.py
 app.include_router(auth_router)
 app.include_router(reservations_router)
+app.include_router(admin_router)
 
 
 # -------------------------------------------------------------
@@ -87,6 +90,15 @@ WHERE :station_id IS NULL OR z.station_id = :station_id
 GROUP BY z.id, l.size
 ORDER BY z.sort_order, z.id
 """
+
+
+def current_max_hours():
+    """後台設定的單次預約上限（小時）。"""
+    conn = get_connection()
+    try:
+        return get_settings(conn)["max_booking_hours"]
+    finally:
+        conn.close()
 
 
 def now_window():
@@ -184,7 +196,8 @@ def list_station_lockers(
     """
     station = find_station(station_id)
     start, end = to_local_naive(start), to_local_naive(end)
-    errors = validate_booking_time(start, end, station["serviceStart"], station["serviceEnd"])
+    errors = validate_booking_time(start, end, station["serviceStart"], station["serviceEnd"],
+                                   max_hours=current_max_hours())
     if errors:
         raise HTTPException(status_code=400, detail="；".join(errors))
 
@@ -284,7 +297,7 @@ def quote(
 ):
     """
     試算金額（租借頁選時段時即時顯示用，不會建立訂單）。
-    規則：不滿 1 小時以 1 小時計；單次最多 24 小時；寄物、取件都要在車站服務時間內。
+    規則：不滿 1 小時以 1 小時計；單次上限依後台設定（最多 24 小時）；寄物、取件都要在車站服務時間內。
     """
     start, end = to_local_naive(start), to_local_naive(end)
 
@@ -303,7 +316,7 @@ def quote(
         station = find_station(station_id)
         service_start, service_end = station["serviceStart"], station["serviceEnd"]
 
-    errors = validate_time_range(start, end, service_start, service_end)
+    errors = validate_time_range(start, end, service_start, service_end, max_hours=current_max_hours())
     if errors:
         raise HTTPException(status_code=400, detail="；".join(errors))
 

@@ -6,6 +6,10 @@
 
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS admin_logs;
+DROP TABLE IF EXISTS system_settings;
+DROP TABLE IF EXISTS user_status;
+DROP TABLE IF EXISTS storage_items;
 DROP TABLE IF EXISTS failed_attempts;
 DROP TABLE IF EXISTS reservation_sources;
 DROP TABLE IF EXISTS sessions;
@@ -185,3 +189,58 @@ CREATE TABLE IF NOT EXISTS reservation_sources (
     reservation_id  INTEGER PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE,
     ip              TEXT    NOT NULL
 );
+
+-- 管理者後台：訂單列表依建立時間排序
+CREATE INDEX IF NOT EXISTS idx_reservations_created ON reservations (created_at);
+
+-- 管理者後台：會員列表算每個人的預約次數（不含取消、逾時未付款），只看索引就能算完
+CREATE INDEX IF NOT EXISTS idx_reservations_user_status ON reservations (user_id, status);
+
+-- 逾期移出保管：依官方規定，寄物逾 24 小時由站務人員移出保管，最多保管 30 天、每日收保管費
+-- 移出時訂單狀態改成 moved（櫃位釋出），這裡記下保管案號、封條、物品與費用；旅客領回時結案
+CREATE TABLE IF NOT EXISTS storage_items (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    storage_no          TEXT    NOT NULL UNIQUE,          -- 保管案號，例如 MRT-STG-20261124-01
+    reservation_id      INTEGER NOT NULL UNIQUE REFERENCES reservations(id),
+    moved_at            TEXT    NOT NULL,
+    seal_no             TEXT    NOT NULL,                 -- 封條號碼
+    item_description    TEXT    NOT NULL,
+    inspector_name      TEXT    NOT NULL,                 -- 會同移出的站務人員
+    moved_by            INTEGER REFERENCES users(id),     -- 操作的管理者帳號
+    overdue_fee         INTEGER NOT NULL,                 -- 移出時已累積的逾時費
+    storage_fee_per_day INTEGER NOT NULL,                 -- 移出當時的每日保管費（之後改設定不影響）
+    max_days            INTEGER NOT NULL,
+    status              TEXT    NOT NULL DEFAULT 'stored' CHECK (status IN ('stored', 'claimed')),
+    claimed_at          TEXT,
+    claim_note          TEXT,                             -- 領回時的查驗、收費備註
+    claimed_by          INTEGER REFERENCES users(id),
+    total_fee           INTEGER                           -- 領回時結算的總費用（逾時費＋保管費）
+);
+
+-- 會員狀態：管理者可以停權（沒有紀錄 = 正常）。停權的會員可以登入查看、取件，但不能預約、付款
+CREATE TABLE IF NOT EXISTS user_status (
+    user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    status      TEXT    NOT NULL CHECK (status IN ('active', 'suspended')),
+    updated_at  TEXT    NOT NULL,
+    updated_by  INTEGER REFERENCES users(id)
+);
+
+-- 系統設定：管理者後台「系統設定」頁存的營運參數（價格在 locker_sizes；名稱與預設值見 settings.py）
+CREATE TABLE IF NOT EXISTS system_settings (
+    key         TEXT    PRIMARY KEY,
+    value       TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL,
+    updated_by  INTEGER REFERENCES users(id)
+);
+
+-- 管理者操作紀錄：誰在什麼時候做了什麼（維修、緊急開櫃、移出保管、取消訂單、改權限、改設定…）
+-- 櫃位的維修原因也從這裡讀最新一筆
+CREATE TABLE IF NOT EXISTS admin_logs (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    at        TEXT    NOT NULL,
+    admin_id  INTEGER REFERENCES users(id),
+    action    TEXT    NOT NULL,                 -- 例如 locker_maintenance_on、order_cancel
+    target    TEXT    NOT NULL,                 -- 例如 locker:12、order:SAAD-…、user:5
+    detail    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_admin_logs_target ON admin_logs (target, id);

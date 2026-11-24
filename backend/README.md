@@ -57,12 +57,14 @@ python init_db.py
 | `auth.py` | 登入 API：註冊、登入、查目前使用者、登出、修改個人資料與密碼 |
 | `security.py` | 密碼雜湊（PBKDF2）與登入憑證雜湊，只用 Python 內建套件 |
 | `reservations.py` | 預約流程 API：建立訂單、付款、開櫃、取消、刪除紀錄（都要登入、只能操作自己的訂單） |
+| `admin.py` | 管理者後台 API：櫃位監控、訂單、逾期保管、會員、系統設定、操作紀錄（都要管理者帳號） |
+| `settings.py` | 系統設定：後台可以改的營運參數與預設值（付款保留時間、單次上限、保管費…） |
 | `throttle.py` | 次數限制：登入密碼、開櫃密碼猜錯、同一個 IP 大量註冊，超過就暫時鎖住；也負責判斷請求來自哪個 IP |
 | `availability.py` | 判斷「某格櫃子在某段時間能不能用」的共用 SQL |
-| `rules.py` | 業務規則：計費、24 小時上限、服務時間、10 分鐘付款保留、每人預約上限 |
+| `rules.py` | 業務規則：計費、24 小時上限、服務時間、每人預約上限 |
 | `schema.sql` | 資料表結構 |
-| `seed_data.py` | 初始資料（站點位置、格數、費率來自捷運官網；付款方式；示範帳號） |
-| `init_db.py` | 依 `schema.sql` + `seed_data.py` 建立 `locker.db`；`upgrade_db()` 在每次啟動時補上新增的索引與資料表（不清空資料） |
+| `seed_data.py` | 初始資料（站點位置、格數、費率來自捷運官網；付款方式；示範帳號；管理者帳號） |
+| `init_db.py` | 依 `schema.sql` + `seed_data.py` 建立 `locker.db`；`upgrade_db()` 在每次啟動時補上新增的索引與資料表、確認管理者帳號存在（不清空資料） |
 | `db.py` | 資料庫連線與結構版本 |
 | `requirements.txt` | 需要安裝的 Python 套件 |
 
@@ -77,7 +79,7 @@ python init_db.py
 | 費率：大格 20 元／小時、小格 10 元／小時 | `locker_sizes` 表；`GET /api/locker-sizes` |
 | 使用不滿 1 小時，以 1 小時計費 | `rules.billable_hours()` 無條件進位；`GET /api/quote` 試算 |
 | 捷運營運時間內提供寄物、取物（淡水站不限） | `stations.service_start / service_end`（暫定 06:00–24:00；`NULL` 代表不限）；寄物、取件時間都要在範圍內 |
-| 存放逾 24 小時，物品移出、繼續收費保管 30 天 | 單次預約最長 24 小時（資料庫 CHECK＋`rules.py`）；訂單狀態 `moved`＝已移出，櫃位釋出；逾時取件依「不滿 1 小時以 1 小時計」加收（`extra_amount`） |
+| 存放逾 24 小時，物品移出、繼續收費保管 30 天 | 單次預約最長 24 小時（資料庫 CHECK＋`rules.py`）；逾時取件依「不滿 1 小時以 1 小時計」加收（`extra_amount`）；寄放滿 24 小時由管理者後台「移出保管」：訂單改 `moved`、櫃位釋出、記在 `storage_items`，每日保管費不滿一天以一天計，最多 30 天（時數、天數、費用都可在系統設定調整） |
 | 每次使用限關開 1 次，密碼也限用 1 次 | 付款後產生 6 位數 `access_code`；放入物品關門後鎖定，取件時再開 1 次，之後密碼失效 |
 | 付款方式：投幣／悠遊卡／電子支付 | `payment_methods` 表：官方電子支付＋線上信用卡（投幣、實體悠遊卡只能現場用，不列入）；`GET /api/payment-methods` |
 | 大格約放 29 吋、小格約放 20 吋行李箱 | `locker_sizes.capacity_note` |
@@ -88,12 +90,13 @@ python init_db.py
 
 **組上決定的規則（不是官方規定）**
 - 使用者自己選要哪一格櫃子
-- 下單後 10 分鐘內沒付款，訂單自動失效（`expired`），櫃位釋出
+- 下單後沒在付款保留時間內付款（預設 10 分鐘，管理者後台可調），訂單自動失效（`expired`），櫃位釋出
 - 首頁的剩餘數是「現在這一刻」能用的格數；租借頁依使用者選的時段另外查
 - 下單要登入，訂單記在登入的人名下；查詢、付款、取消、刪除紀錄都只能操作自己的訂單
 - 每人同時只能有 1 筆待付款：再下單時，前一筆還沒付款的會自動取消（使用者從付款頁回上一頁重選時也不會被自己的舊訂單擋住）
 - 每人同時最多 3 筆已付款或使用中的預約（`rules.py` 的 `MAX_ACTIVE_RESERVATIONS`，可調整）
 - 開始時間不能早於現在（容許 5 分鐘誤差）；只能在預約時段內開櫃寄物
+- 被管理者停權的會員可以登入查看訂單、到現場取件，但不能預約、付款
 
 ---
 
@@ -111,6 +114,10 @@ python init_db.py
 | `reservations` | 預約／訂單（時段、金額、狀態、付款方式、開櫃密碼、寄取時間） |
 | `failed_attempts` | 登入失敗、開櫃密碼錯誤、註冊的次數與鎖定時間（`throttle.py`），過期紀錄會自動清掉 |
 | `reservation_sources` | 待付款訂單是從哪個 IP 下的（限制同一個 IP 保留的格數）；付款、取消、逾時後就清掉 |
+| `storage_items` | 逾期移出保管：保管案號、封條、物品描述、會同人員、逾時費、每日保管費、領回結算 |
+| `user_status` | 會員是否被停權（沒有紀錄＝正常） |
+| `system_settings` | 管理者後台「系統設定」存的營運參數（價格在 `locker_sizes`） |
+| `admin_logs` | 管理者操作紀錄：誰、什麼時候、做了什麼（維修原因也從這裡讀） |
 
 **訂單狀態：**
 `pending_payment` 待付款 → `paid` 已付款 → `in_use` 使用中（已放入物品）→ `completed` 已取件
@@ -142,7 +149,7 @@ python init_db.py
 | GET | `/api/payment-methods` | 付款方式選項（付款頁） | ✅ |
 | GET | `/api/quote?size=&start=&end=&station_id=` | 試算金額，順便檢查 24 小時上限與服務時間（租借頁） | ✅ |
 | GET | `/api/stations/{id}/lockers?start=&end=` | 該時段每一格能不能選、各尺寸剩幾格與金額（租借頁） | ✅ |
-| POST | `/api/reservations` | 建立訂單（待付款，保留 10 分鐘）（租借頁「選好櫃子」，🔑） | ✅ |
+| POST | `/api/reservations` | 建立訂單（待付款，預設保留 10 分鐘）（租借頁「選好櫃子」，🔑） | ✅ |
 | GET | `/api/reservations/{orderNo}` | 查訂單（憑證頁、付款頁、確認頁，🔑 只能查自己的） | ✅ |
 | POST | `/api/reservations/{orderNo}/pay` | 模擬付款，產生開櫃密碼（付款頁，🔑 只能付自己的） | ✅ |
 | POST | `/api/reservations/{orderNo}/unlock` | 模擬開櫃：第一次寄物、第二次取件（櫃位現場，憑開櫃密碼、不用登入） | ✅ |
@@ -155,9 +162,10 @@ python init_db.py
 | PATCH | `/api/auth/me` | 修改自己的姓名、手機（個人檔案頁） | ✅ |
 | POST | `/api/auth/change-password` | 修改密碼（個人檔案頁） | ✅ |
 | GET | `/api/reservations/mine` | 我的所有預約，新的在前（預約查看頁，🔑） | ✅ |
-| — | 管理者數據 | 時程表第 8、9 項 | 🚧 |
+| — | 管理者後台 `/api/admin/...` | 見下面「管理者後台 API」（👑） | ✅ |
 
 🔑 = 要在 header 帶登入 token（`Authorization: Bearer <token>`），沒帶回 `401`。查別人的訂單一律回 `404`「找不到這筆訂單」（管理者帳號可以查全部）。
+👑 = 要用管理者帳號（`role` 是 `admin`）登入：沒登入 `401`、一般會員 `403`。
 
 **格式說明**
 - `/api/stations` 的格式和前端 `STORES` 相同，只是每個 zone 多了 `location`、每個站多了 `serviceStart`、`serviceEnd`，所以 `utils/lockers.js` 不用改。
@@ -173,9 +181,10 @@ python init_db.py
 | 角色 | Email | 密碼 |
 |---|---|---|
 | 一般使用者 | `user@test.com` | `123456` |
-| 管理者 | `admin@test.com` | `admin123` |
+| 管理者 | `admin@gmail.com` | `admin123` |
 
 （這兩組是事先放進資料庫的，不受「至少 8 個字元、不能是常見密碼」的新規則限制；自己註冊的帳號要符合新規則。）
+管理者帳號以前是 `admin@test.com`：舊的資料庫啟動時會自動改名成 `admin@gmail.com`（密碼不變）。如果你已經自己用 `admin@gmail.com` 註冊了一般帳號，系統不會把它升成管理者，`admin@test.com` 會繼續當管理者。
 
 前端已經寫好 `frontend/src/utils/auth.js`，直接用裡面的函式就好：`login()`、`register()`、`logout()`、`getCurrentUser()`、`checkLogin()`，以及呼叫其他 API 時加在 headers 的 `authHeader()`。
 
@@ -310,6 +319,38 @@ token 無效或過期會回 `401`「登入已失效，請重新登入」。
 
 ---
 
+## 👑 管理者後台 API（`admin.py`，給前端組員）
+
+全部都要用管理者帳號登入（目前是 `admin@gmail.com`），沒登入回 `401`、一般會員回 `403`。前端 `pages/Admin/AdminPage.jsx` 用 `apiRequest` 呼叫，會自動帶 token；只有管理者看得到右上角選單的「管理者後台」，其他人直接打 `/admin` 也會看到「沒有權限」。回傳格式跟原本的示範資料 `mockData.js` 一樣，所以各分頁幾乎不用改。每個會改資料的操作都記在 `admin_logs`。
+
+| 方法 | 路徑 | 用途 |
+|---|---|---|
+| GET | `/api/admin/lockers` | 所有櫃位即時狀態：`available`、`pending`（保留待付款）、`paid`（已預約待放）、`in_use`、`overdue`（逾時未取，含 `overdueHours`、`storedHours`、`canMoveToStorage`）、`maintenance`（含 `note` 維修原因） |
+| POST | `/api/admin/lockers/{id}/maintenance` | `{"maintenance": true, "note": "電子鎖異常"}` 設為維修（暫停預約）／`false` 解除；回傳 `affectedPaidOrders`＝還有幾筆已付款預約受影響 |
+| POST | `/api/admin/lockers/{id}/emergency-unlock` | `{"reason", "operatorName"}` 緊急開櫃（只記錄，沒有接真的櫃子） |
+| POST | `/api/admin/lockers/{id}/move-to-storage` | `{"sealNo", "itemDescription", "inspectorName"}` 移出保管：寄放滿設定時數（預設 24）而且已過結束時間才可以；訂單改 `moved`、記逾時費、櫃位釋出 |
+| GET | `/api/admin/storage` | 保管清單（`daysStored` 不滿一天以一天計、`totalStorageFee`、`originalExtraFee`） |
+| POST | `/api/admin/storage/{保管案號}/claim` | `{"remark"}` 旅客領回結案，回傳結算總額 `totalFee` |
+| GET | `/api/admin/orders?days=30` | 所有人的訂單（最近 30 天建立的＋還在進行中的，最多 2000 筆；不含開櫃密碼） |
+| POST | `/api/admin/orders/{orderNo}/cancel` | 取消任何人待付款／已付款的訂單 |
+| GET | `/api/admin/users` | 會員列表（`totalOrders` 預約次數、`registeredAt`、`status`） |
+| PATCH | `/api/admin/users/{id}` | `{"role": "admin"/"user"}` 切換權限、`{"status": "suspended"/"active"}` 停權／恢復；不能改自己、管理者不能停權 |
+| GET / PUT | `/api/admin/settings` | 系統設定（只送要改的欄位也可以），見下表 |
+| GET | `/api/admin/logs?limit=100` | 管理者操作紀錄，新的在前 |
+
+**系統設定**（`settings.py`；存了馬上生效，已經成立的訂單金額不變）
+
+| 欄位 | 預設 | 範圍 | 影響 |
+|---|---|---|---|
+| `largePricePerHour`／`smallPricePerHour` | 20／10 | 0～1000 | 之後的報價、新訂單、逾時費（存在 `locker_sizes`） |
+| `paymentHoldMinutes` | 10 | 1～60 | 新訂單的付款期限 |
+| `maxBookingHours` | 24 | 1～24 | 單次預約上限（官方規定最多 24） |
+| `storageFeePerDay`／`maxStorageDays` | 100／30 | — | 之後移出保管的物品 |
+| `autoMoveThresholdHours` | 24 | 1～168 | 寄放滿幾小時可以移出保管 |
+| `freeCancellationMinutes`／`warningNoticeHoursBeforeStorage` | 30／2 | — | 目前只儲存（系統還沒有退款、簡訊） |
+
+---
+
 ## 🛡️ 資安與效能
 
 ### 資安
@@ -351,13 +392,13 @@ token 無效或過期會回 `401`「登入已失效，請重新登入」。
 
 ### 正式上線還需要做的（課堂專案沒有實作）
 **資安**
-- 全站 HTTPS；CORS 只允許正式網域；關掉 `/docs` 測試頁；刪掉測試帳號（`admin@test.com`／`admin123` 是公開的，而且管理者可以看全部訂單）
+- 全站 HTTPS；CORS 只允許正式網域；關掉 `/docs` 測試頁；刪掉測試帳號（`admin@gmail.com`／`admin123` 是公開的，而且管理者可以看全部訂單、會員電話）
 - 註冊時用簡訊驗證碼確認手機（從根本擋假帳號）；登入失敗多次後加 CAPTCHA
 - 後端放在 nginx 等反向代理後面時，要把代理的 IP 填進 `throttle.py` 的 `TRUSTED_PROXIES`，不然所有人都會被當成同一個 IP
 - 開櫃 QR Code 改成「綁定這筆訂單、有時效、有簽章」的代碼（現在前端顯示的是固定的示範網址）
 - 串接真正的金流，並驗證金流商回傳的簽章（現在的付款是模擬的）
 - 登入 token 改存在 httpOnly cookie（現在存在 localStorage，網頁若被注入惡意程式可能被偷走）
-- 管理者功能的權限一定要在後端檢查，不能只在前端隱藏按鈕
+- 管理者後台的緊急開櫃目前只記錄，沒有接真的櫃子；免費取消、移出保管前的簡訊通知只存設定值，還沒有退款與簡訊服務
 - 操作紀錄（誰在什麼時候登入、取消了哪筆訂單）、資料庫定期備份
 - 依《個人資料保護法》寫隱私權政策（有存姓名、Email、手機、待付款期間的 IP）
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from db import DB_PATH, SCHEMA_VERSION, get_connection
 from rules import TIME_FORMAT, calculate_amount
 from security import hash_password
-from seed_data import LOCKER_SIZES, PAYMENT_METHODS, STATIONS, USERS
+from seed_data import ADMIN_ACCOUNT, LOCKER_SIZES, PAYMENT_METHODS, STATIONS, USERS
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 UPGRADE_MARKER = "@@ 自動補上 @@"
@@ -24,6 +24,7 @@ def upgrade_db():
     1. 執行 schema.sql 最下面「自動補上」那一段，把新增的索引、資料表補進舊的資料庫
     2. 把資料庫切成 WAL 模式：有人在寫入時，其他人還是可以同時讀取（預設模式寫入時讀取要排隊）
        WAL 模式會在 locker.db 旁邊多出 locker.db-wal、locker.db-shm 兩個暫存檔，是正常的
+    3. 確認管理者帳號 admin@gmail.com 存在（見 ensure_admin_account）
     """
     schema = SCHEMA_PATH.read_text(encoding="utf-8")
     marker_at = schema.find(UPGRADE_MARKER)
@@ -35,8 +36,28 @@ def upgrade_db():
     try:
         conn.executescript(upgrade_sql)
         conn.execute("PRAGMA journal_mode = WAL")
+        ensure_admin_account(conn)
+        conn.commit()
     finally:
         conn.close()
+
+
+def ensure_admin_account(conn):
+    """
+    管理者帳號從 admin@test.com 改成 admin@gmail.com：舊的資料庫啟動時直接改名（密碼不變），
+    都沒有的話就建立一個。admin@gmail.com 如果已經被別人註冊成一般會員，就不動它（不會自動升成管理者）。
+    """
+    email = ADMIN_ACCOUNT["email"]
+    if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+        return
+    renamed = conn.execute(
+        "UPDATE users SET email = ? WHERE email = 'admin@test.com' AND role = 'admin'", (email,)
+    ).rowcount
+    if not renamed:
+        conn.execute(
+            "INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, 'admin')",
+            (ADMIN_ACCOUNT["name"], email, ADMIN_ACCOUNT["phone"], hash_password(ADMIN_ACCOUNT["password"])),
+        )
 
 
 def init_db():

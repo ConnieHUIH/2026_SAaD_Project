@@ -1,13 +1,33 @@
-import React from 'react'
+// 操作紀錄（admin_logs）的動作名稱
+const ACTION_TEXT = {
+  locker_maintenance_on: '設為維修中',
+  locker_maintenance_off: '解除維修',
+  locker_emergency_unlock: '緊急開櫃',
+  storage_move: '移出保管',
+  storage_claim: '保管品領回結案',
+  order_cancel: '取消訂單',
+  user_role: '變更會員權限',
+  user_status: '變更會員狀態',
+  settings_update: '修改系統設定',
+}
+
+const pad = (n) => String(n).padStart(2, '0')
+const todayString = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
 
 export default function DashboardTab({
   stations,
   lockers,
   orders,
-  overdueItems,
+  logs,
+  settings,
   selectedStation,
   onNavigateTab,
 }) {
+  const threshold = settings?.autoMoveThresholdHours ?? 24
+
   // 篩選站點資料（若有選定特定站點）
   const activeLockers = selectedStation && selectedStation !== 'all'
     ? lockers.filter((l) => l.stationId === selectedStation)
@@ -22,17 +42,76 @@ export default function DashboardTab({
   const inUseCount = activeLockers.filter((l) => l.status === 'in_use').length
   const paidCount = activeLockers.filter((l) => l.status === 'paid').length
   const maintenanceCount = activeLockers.filter((l) => l.status === 'maintenance').length
-  const overdueCount = activeLockers.filter((l) => l.status === 'overdue' || (l.overdueHours && l.overdueHours >= 24)).length
+  const overdueCount = activeLockers.filter((l) => l.status === 'overdue').length
+  const movableCount = activeLockers.filter((l) => l.canMoveToStorage).length // 可以移出保管的
   const availableCount = activeLockers.filter((l) => l.status === 'available').length
 
   const occupancyRate = totalLockers > 0
     ? Math.round(((inUseCount + paidCount) / totalLockers) * 100)
     : 0
 
-  // 營收統計
-  const todayRevenue = activeOrders
-    .filter((o) => o.status !== 'cancelled' && o.status !== 'expired')
+  // 今日統計：今天建立的訂單（不含取消、逾時未付款）；營收只算已付款的
+  const today = todayString()
+  const todayOrders = activeOrders.filter(
+    (o) => (o.createdAt || '').startsWith(today) && o.status !== 'cancelled' && o.status !== 'expired'
+  )
+  const todayRevenue = todayOrders
+    .filter((o) => o.status !== 'pending_payment')
     .reduce((sum, o) => sum + (o.amount || 0) + (o.extraAmount || 0), 0)
+
+  // 正常履約率：已結束的訂單中，準時取件（沒有逾時費）的比例
+  const finishedOrders = activeOrders.filter((o) => ['completed', 'moved', 'missed'].includes(o.status))
+  const onTimeOrders = finishedOrders.filter((o) => o.status === 'completed' && !o.extraAmount)
+  const fulfilmentRate = finishedOrders.length
+    ? Math.round((onTimeOrders.length / finishedOrders.length) * 1000) / 10
+    : null
+
+  // 即時動態：可移出保管的櫃位（最上面），加上最近的付款、寄物、取件與管理者操作
+  const lockerById = Object.fromEntries(lockers.map((l) => [l.id, l]))
+  const targetLabel = (target) => {
+    const [kind, id] = (target || '').split(':')
+    if (kind === 'locker') {
+      const l = lockerById[Number(id)]
+      return l ? `${l.stationName} ${l.zone} ${l.code}` : target
+    }
+    if (kind === 'order') return `訂單 ${id}`
+    if (kind === 'storage') return `保管案號 ${id}`
+    if (kind === 'user') return '會員'
+    return '系統設定'
+  }
+  const alerts = activeLockers
+    .filter((l) => l.canMoveToStorage)
+    .map((l) => ({
+      key: `alert-${l.id}`,
+      color: '#dc3545',
+      at: l.endTime,
+      title: `${l.stationName} ${l.zone} ${l.code} 寄放已 ${l.storedHours} 小時未取`,
+      sub: `租用人：${l.currentUser || '未知'}，已符合移出保管資格。`,
+    }))
+  const events = []
+  activeOrders.forEach((o) => {
+    const place = `${o.stationName} ${o.zone} ${o.lockerCode}`
+    if (o.paidAt) {
+      events.push({ key: `paid-${o.orderNo}`, color: '#7da6c3', at: o.paidAt,
+        title: `${o.userName} 完成付款（${place}）`, sub: `訂單 ${o.orderNo}，NT$ ${o.amount}` })
+    }
+    if (o.depositedAt) {
+      events.push({ key: `in-${o.orderNo}`, color: '#28a745', at: o.depositedAt,
+        title: `${o.userName} 開櫃放入物品（${place}）`, sub: `預約至 ${o.endTime}` })
+    }
+    if (o.pickedUpAt && o.status === 'completed') {
+      events.push({ key: `out-${o.orderNo}`, color: '#6c757d', at: o.pickedUpAt,
+        title: `${o.userName} 取件完成（${place}）`,
+        sub: o.extraAmount ? `逾時加收 NT$ ${o.extraAmount}` : '準時取件' })
+    }
+  })
+  ;(logs || []).forEach((g, i) => {
+    events.push({ key: `log-${i}`, color: '#ffc107', at: (g.at || '').slice(0, 16),
+      title: `${g.admin || '管理者'} ${ACTION_TEXT[g.action] || g.action}（${targetLabel(g.target)}）`,
+      sub: g.detail || '' })
+  })
+  events.sort((a, b) => (b.at || '').localeCompare(a.at || ''))
+  const feed = [...alerts, ...events.slice(0, 8)]
 
   // 各站使用率計算
   const stationStats = stations.map((st) => {
@@ -51,7 +130,7 @@ export default function DashboardTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* 異常警告橫幅 (若有逾期超過 24 小時的櫃位) */}
-      {overdueCount > 0 && (
+      {movableCount > 0 && (
         <div
           style={{
             backgroundColor: 'rgba(220, 53, 69, 0.08)',
@@ -67,10 +146,10 @@ export default function DashboardTab({
         >
           <div>
             <strong style={{ color: '#dc3545', fontSize: '14px', display: 'block' }}>
-              捷運法規注意：目前有 {overdueCount} 格置物櫃逾期超過 24 小時未取件
+              捷運法規注意：目前有 {movableCount} 格置物櫃寄放超過 {threshold} 小時未取件
             </strong>
             <p style={{ margin: '2px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-              依臺北捷運置物櫃規章，存放逾 24 小時未取件者，管理單位應會同站務員將物品移出保管並登記封條。
+              依臺北捷運置物櫃規章，存放逾 {threshold} 小時未取件者，管理單位應會同站務員將物品移出保管並登記封條。
             </p>
           </div>
           <button
@@ -98,7 +177,7 @@ export default function DashboardTab({
             <span className="kpi-subtext">格</span>
           </div>
           <div className="kpi-footer">
-            <span>分佈於 4 大捷運站點</span>
+            <span>分佈於 {stations.length} 個捷運站點</span>
           </div>
         </div>
 
@@ -128,11 +207,11 @@ export default function DashboardTab({
             </span>
           </div>
           <div className="kpi-value-row">
-            <span className="kpi-value">{activeOrders.length}</span>
+            <span className="kpi-value">{todayOrders.length}</span>
             <span className="kpi-subtext">筆訂單</span>
           </div>
           <div className="kpi-footer">
-            <span>正常履約率 96.8%</span>
+            <span>{fulfilmentRate === null ? '尚無已結束的訂單' : `正常履約率 ${fulfilmentRate}%`}</span>
           </div>
         </div>
 
@@ -244,14 +323,14 @@ export default function DashboardTab({
             }}
           >
             <div>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>大格櫃位 (20元/時)</div>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>大格櫃位 ({settings?.largePricePerHour}元/時)</div>
               <div style={{ fontSize: '16px', fontWeight: 'bold', color: 'var(--text)', marginTop: '2px' }}>
                 {activeLockers.filter((l) => l.size === 'large' && (l.status === 'in_use' || l.status === 'paid')).length} / {activeLockers.filter((l) => l.size === 'large').length}
               </div>
             </div>
             <div style={{ borderRight: '1px solid var(--border)' }}></div>
             <div>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>小格櫃位 (10元/時)</div>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>小格櫃位 ({settings?.smallPricePerHour}元/時)</div>
               <div style={{ fontSize: '16px', fontWeight: 'bold', color: 'var(--text)', marginTop: '2px' }}>
                 {activeLockers.filter((l) => l.size === 'small' && (l.status === 'in_use' || l.status === 'paid')).length} / {activeLockers.filter((l) => l.size === 'small').length}
               </div>
@@ -272,92 +351,36 @@ export default function DashboardTab({
             <h2 className="admin-card-title">
               <span>站務即時動態與處置紀錄</span>
             </h2>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>自動即時輪詢</span>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>每 30 秒自動更新</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div
-              style={{
-                display: 'flex',
-                gap: '10px',
-                padding: '8px 12px',
-                backgroundColor: 'var(--bg)',
-                borderRadius: '8px',
-                borderLeft: '4px solid #dc3545',
-              }}
-            >
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '13px', fontWeight: '600' }}>
-                  台北車站 1區 L005 逾期未取超過 26 小時
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  顧客：黃建智（0933-555-777），已符合官方強制移出保管資格。
-                </div>
-                <div style={{ fontSize: '11px', color: '#dc3545', marginTop: '2px' }}>
-                  系統已寄發逾時催領通知簡訊
-                </div>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                gap: '10px',
-                padding: '8px 12px',
-                backgroundColor: 'var(--bg)',
-                borderRadius: '8px',
-                borderLeft: '4px solid #28a745',
-              }}
-            >
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '13px', fontWeight: '600' }}>
-                  柯先生 已完成台北車站 L007 現場開櫃放入物品
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  訂單編號 TR-20261117-0031，預約至 21:30。
+            {feed.length === 0 && (
+              <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>目前還沒有任何動態</div>
+            )}
+            {feed.map((ev) => (
+              <div
+                key={ev.key}
+                style={{
+                  display: 'flex',
+                  gap: '10px',
+                  padding: '8px 12px',
+                  backgroundColor: 'var(--bg)',
+                  borderRadius: '8px',
+                  borderLeft: `4px solid ${ev.color}`,
+                }}
+              >
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: '13px', fontWeight: '600' }}>{ev.title}</div>
+                  {ev.sub && (
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>{ev.sub}</div>
+                  )}
+                  {ev.at && (
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>{ev.at}</div>
+                  )}
                 </div>
               </div>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                gap: '10px',
-                padding: '8px 12px',
-                backgroundColor: 'var(--bg)',
-                borderRadius: '8px',
-                borderLeft: '4px solid #7da6c3',
-              }}
-            >
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '13px', fontWeight: '600' }}>
-                  吳佩珍 線上完成付款（台北車站 2區 S022）
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  LINE Pay 支付 NT$ 40，開櫃密碼 662910 已核發。
-                </div>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                gap: '10px',
-                padding: '8px 12px',
-                backgroundColor: 'var(--bg)',
-                borderRadius: '8px',
-                borderLeft: '4px solid #ffc107',
-              }}
-            >
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '13px', fontWeight: '600' }}>
-                  台北車站 L003 電子鎖感應報修
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  已設為維修中，工務人員排定下午到場檢修。
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
 
           {/* 捷運規範小筆記 */}
@@ -373,9 +396,9 @@ export default function DashboardTab({
           >
             <strong style={{ color: '#7da6c3' }}>臺北捷運置物櫃營運規範備忘：</strong>
             <ul style={{ paddingLeft: '18px', margin: '4px 0 0 0' }}>
-              <li>單次預約最長 24 小時；逾期未滿 1 小時以 1 小時計費。</li>
-              <li>存放逾 24 小時未取，管理單位應會同會勘開櫃將物品移出保管。</li>
-              <li>移出保管之物品自移出日起逾 30 日未領回者，依法公告銷毀或拍賣。</li>
+              <li>單次預約最長 {settings?.maxBookingHours} 小時；逾期未滿 1 小時以 1 小時計費。</li>
+              <li>存放逾 {threshold} 小時未取，管理單位應會同會勘開櫃將物品移出保管。</li>
+              <li>移出保管之物品自移出日起逾 {settings?.maxStorageDays} 日未領回者，依法公告銷毀或拍賣。</li>
             </ul>
           </div>
         </div>

@@ -1,7 +1,8 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 export default function UsersTab({
   users,
+  currentUserId,
   onToggleRole,
   onToggleStatus,
   showToast,
@@ -127,19 +128,21 @@ export default function UsersTab({
                       {user.status === 'active' ? (
                         <span className="admin-tag tag-available">正常啟用</span>
                       ) : (
-                        <span className="admin-tag tag-overdue">警告/限制</span>
+                        <span className="admin-tag tag-overdue">已停權</span>
                       )}
                     </td>
                     <td style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{user.registeredAt}</td>
                     <td style={{ fontWeight: 600 }}>{user.totalOrders || 0} 次</td>
                     <td style={{ textAlign: 'center' }}>
+                      {user.id === currentUserId ? (
+                        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>目前登入的帳號</span>
+                      ) : (
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
                         <button
                           className="btn-secondary-admin"
                           style={{ padding: '3px 8px', fontSize: '11px' }}
-                          onClick={() => {
-                            onToggleRole(user.id)
-                            showToast(`已變更【${user.name}】的身分權限！`)
+                          onClick={async () => {
+                            if (await onToggleRole(user.id)) showToast(`已變更【${user.name}】的身分權限！`)
                           }}
                         >
                           {user.role === 'admin' ? '降為會員' : '設為管理員'}
@@ -147,14 +150,18 @@ export default function UsersTab({
                         <button
                           className={user.status === 'active' ? 'btn-danger-admin' : 'btn-primary-admin'}
                           style={{ padding: '3px 8px', fontSize: '11px' }}
-                          onClick={() => {
-                            onToggleStatus(user.id)
-                            showToast(`已變更【${user.name}】的帳號狀態！`)
+                          onClick={async () => {
+                            if (await onToggleStatus(user.id)) {
+                              showToast(user.status === 'active'
+                                ? `已停權【${user.name}】：可以登入查看訂單，但不能預約、付款。`
+                                : `已恢復【${user.name}】的帳號。`)
+                            }
                           }}
                         >
                           {user.status === 'active' ? '停權' : '恢復'}
                         </button>
                       </div>
+                      )}
                     </td>
                   </tr>
                 ))
