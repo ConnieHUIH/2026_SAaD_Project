@@ -135,6 +135,16 @@ def ensure_not_suspended(conn, user):
         raise HTTPException(status_code=403, detail="帳號已被停權，暫時無法預約，請洽客服")
 
 
+def ensure_not_admin(user):
+    """
+    管理者帳號只用來管理，不能預約（站務人員自己要寄物請用一般會員帳號）。
+    這樣管理者的訂單不會混進營運報表，也不會有「自己處理自己的訂單」的情況。
+    只擋建立新預約；會員管理那邊也不讓有進行中訂單的人升成管理者，所以管理者不會有卡住的訂單。
+    """
+    if user["role"] == "admin":
+        raise HTTPException(status_code=403, detail="管理者帳號不能預約，請改用一般會員帳號")
+
+
 def check_password_failure(conn, account_key, ip, now, wrong_message="帳號或密碼錯誤", wrong_status=401):
     """
     密碼錯了：帳號（Email|IP）和 IP 各記一次，存起來之後丟出錯誤。

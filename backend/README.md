@@ -97,6 +97,7 @@ python init_db.py
 - 每人同時最多 3 筆已付款或使用中的預約（`rules.py` 的 `MAX_ACTIVE_RESERVATIONS`，可調整）
 - 開始時間不能早於現在（容許 5 分鐘誤差）；只能在預約時段內開櫃寄物
 - 被管理者停權的會員可以登入查看訂單、到現場取件，但不能預約、付款
+- 管理者帳號只用來管理，不能預約（回 `403`）；站務人員自己要寄物請用一般會員帳號。還有進行中訂單的會員不能升成管理者，所以管理者不會有卡住的訂單
 
 ---
 
@@ -270,7 +271,7 @@ token 無效或過期會回 `401`「登入已失效，請重新登入」。
 ```
 
 ### 2. 租借頁「選好櫃子」：建立訂單
-`POST /api/reservations`（🔑 要帶 token）
+`POST /api/reservations`（🔑 要帶 token；管理者帳號回 `403`）
 ```json
 { "lockerId": 152, "start": "2026-11-10T15:00", "end": "2026-11-10T17:00", "agreeTerms": true }
 ```
@@ -321,7 +322,7 @@ token 無效或過期會回 `401`「登入已失效，請重新登入」。
 
 ## 👑 管理者後台 API（`admin.py`，給前端組員）
 
-全部都要用管理者帳號登入（目前是 `admin@gmail.com`），沒登入回 `401`、一般會員回 `403`。前端 `pages/Admin/AdminPage.jsx` 用 `apiRequest` 呼叫，會自動帶 token；只有管理者看得到右上角選單的「管理者後台」，其他人直接打 `/admin` 也會看到「沒有權限」。回傳格式跟原本的示範資料 `mockData.js` 一樣，所以各分頁幾乎不用改。每個會改資料的操作都記在 `admin_logs`。
+全部都要用管理者帳號登入（目前是 `admin@gmail.com`），沒登入回 `401`、一般會員回 `403`。前端 `pages/Admin/AdminPage.jsx` 用 `apiRequest` 呼叫，會自動帶 token；只有管理者看得到右上角選單的「管理者後台」，其他人直接打 `/admin` 也會看到「沒有權限」。管理者帳號不能預約：登入後直接進後台，租借頁的預約按鈕會停用、選單沒有「預約查看」。回傳格式跟原本的示範資料 `mockData.js` 一樣，所以各分頁幾乎不用改。每個會改資料的操作都記在 `admin_logs`。
 
 | 方法 | 路徑 | 用途 |
 |---|---|---|
@@ -334,7 +335,7 @@ token 無效或過期會回 `401`「登入已失效，請重新登入」。
 | GET | `/api/admin/orders?days=30` | 所有人的訂單（最近 30 天建立的＋還在進行中的，最多 2000 筆；不含開櫃密碼） |
 | POST | `/api/admin/orders/{orderNo}/cancel` | 取消任何人待付款／已付款的訂單 |
 | GET | `/api/admin/users` | 會員列表（`totalOrders` 預約次數、`registeredAt`、`status`） |
-| PATCH | `/api/admin/users/{id}` | `{"role": "admin"/"user"}` 切換權限、`{"status": "suspended"/"active"}` 停權／恢復；不能改自己、管理者不能停權 |
+| PATCH | `/api/admin/users/{id}` | `{"role": "admin"/"user"}` 切換權限、`{"status": "suspended"/"active"}` 停權／恢復；不能改自己、管理者不能停權、還有進行中訂單（待付款、已付款未結束、使用中）的會員不能設為管理者 |
 | GET / PUT | `/api/admin/settings` | 系統設定（只送要改的欄位也可以），見下表 |
 | GET | `/api/admin/logs?limit=100` | 管理者操作紀錄，新的在前 |
 

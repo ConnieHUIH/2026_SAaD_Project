@@ -432,6 +432,7 @@ def update_user(user_id: int, body: UserPatchBody, authorization: Optional[str] 
     """
     切換管理者權限（role: admin / user）、停權或恢復（status: suspended / active）。
     不能改自己的、不能把最後一位管理者降級、管理者不能被停權（要先降成一般會員）。
+    還有進行中訂單（待付款、已付款未結束、使用中）的會員不能設為管理者（管理者不能預約）。
     """
     def work(conn, now):
         admin = require_admin(conn, authorization)
@@ -451,6 +452,18 @@ def update_user(user_id: int, body: UserPatchBody, authorization: Optional[str] 
                     raise HTTPException(status_code=409, detail="至少要保留一位管理者")
             if body.role == "admin" and user_status(conn, user_id) == "suspended":
                 raise HTTPException(status_code=409, detail="被停權的會員不能設為管理者，請先恢復")
+            if body.role == "admin" and role != "admin":
+                # 管理者不能預約，所以還有進行中訂單的人要等訂單結束才能升級，免得訂單卡住
+                # （待付款：run_write 已經先把超過保留時間的標成 expired，剩下的都還在保留中）
+                active = conn.execute("""
+                    SELECT COUNT(*) FROM reservations
+                    WHERE user_id = ? AND (status IN ('pending_payment', 'in_use')
+                                           OR (status = 'paid' AND end_time > ?))""",
+                    (user_id, fmt(now))).fetchone()[0]
+                if active:
+                    raise HTTPException(status_code=409,
+                                        detail=f"這位會員還有 {active} 筆進行中的訂單（待付款、已付款或使用中），"
+                                               "管理者帳號不能預約，請等訂單結束後再設為管理者")
             if body.role != role:
                 conn.execute("UPDATE users SET role = ? WHERE id = ?", (body.role, user_id))
                 log(conn, admin, now, "user_role", f"user:{user_id}", f"{target['email']}：{role} → {body.role}")

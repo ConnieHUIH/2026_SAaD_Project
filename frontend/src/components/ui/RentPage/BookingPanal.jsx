@@ -3,7 +3,7 @@ import { PRICE_PER_HOUR, billableHours } from '../../../utils/pricing'
 
 const fmt = (s) => s.replace('T', ' ')
 
-export default function BookingPanel({ top, selectedLocker, zoneName, prices, range, mode, error, isLoggedIn, onLogin, onConfirm }) {
+export default function BookingPanel({ top, selectedLocker, zoneName, prices, range, mode, error, isLoggedIn, isAdmin, onLogin, onConfirm }) {
   const size = selectedLocker?.size
   // 價格以後端為準(管理者後台可以改);後端還沒回應時先用預設價格
   const priceOf = (s) => prices?.[s] ?? PRICE_PER_HOUR[s]
@@ -88,14 +88,20 @@ export default function BookingPanel({ top, selectedLocker, zoneName, prices, ra
 
       {/* 錯誤訊息與費率 */}
       {error && <p style={{ color: '#dc3545', fontSize: '12px' }}>{error}</p>}
+      {/* 管理者帳號不能預約(後端也會擋) */}
+      {isAdmin && (
+        <p style={{ color: '#dc3545', fontSize: '12px' }}>
+          管理者帳號只用來管理，不能預約；要寄物請改用一般會員帳號登入
+        </p>
+      )}
       <p style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--text-muted)', marginBottom: '12px' }}>
         費率：大櫃 (L) ${priceOf('large')}/小時、小櫃 (S) ${priceOf('small')}/小時
       </p>
       {/* 按鈕 */}
       <button className="rent-btn" 
-        disabled={!selectedLocker} 
+        disabled={!selectedLocker || isAdmin} 
         onClick={isLoggedIn ? onConfirm : onLogin}>
-          {isLoggedIn ? '確認預訂' : '登入後預約'}
+          {isAdmin ? '管理者帳號不能預約' : isLoggedIn ? '確認預訂' : '登入後預約'}
       </button>
       
     </aside>

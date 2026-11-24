@@ -22,7 +22,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
-from auth import ensure_not_suspended, require_user
+from auth import ensure_not_admin, ensure_not_suspended, require_user
 from availability import LOCKER_BLOCKED_SQL
 from db import get_connection
 from rules import (MAX_ACTIVE_RESERVATIONS, MAX_PENDING_PER_IP, STATUS_TEXT,
@@ -204,7 +204,7 @@ def create_reservation(body: CreateReservationBody, request: Request,
                        authorization: Optional[str] = Header(None)):
     """
     建立訂單（租借頁「選好櫃子」）。成功後狀態是待付款，櫃位保留 10 分鐘。
-    要登入（Authorization: Bearer <token>），訂單記在登入的人名下。
+    要登入（Authorization: Bearer <token>），訂單記在登入的人名下；管理者帳號不能預約（403）。
     同一個人前一筆還沒付款的訂單會自動取消（每人同時只能保留 1 格等付款）。
     同一個 IP 同時最多保留 MAX_PENDING_PER_IP 格待付款。
     """
@@ -217,6 +217,7 @@ def create_reservation(body: CreateReservationBody, request: Request,
 
     def work(conn, now):
         user = require_user(conn, authorization)   # 沒登入或 token 失效回 401
+        ensure_not_admin(user)                      # 管理者帳號不能預約（回 403）
         ensure_not_suspended(conn, user)            # 被停權的會員不能預約
         settings = get_settings(conn)               # 後台可以改的參數：付款保留時間、單次上限
         hold_minutes = settings["payment_hold_minutes"]

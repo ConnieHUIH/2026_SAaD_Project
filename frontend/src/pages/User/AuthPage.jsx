@@ -30,7 +30,10 @@ export default function AuthPage({ mode = 'login' }) {
       if (isLogin) {
         const res = await login(form.email, form.password);
         if (!res.ok) return setError(res.message);
-        navigate(from, { replace: true }); // 登入成功:回原本那頁(預設是首頁地圖)
+        // 登入成功:回原本那頁(預設是首頁地圖)
+        // 管理者帳號不能預約,所以直接進管理者後台(原本就是要去後台的頁面就照原本的)
+        const isAdmin = res.user?.role === 'admin';
+        navigate(isAdmin && !from.startsWith('/admin') ? '/admin' : from, { replace: true });
       } else {
         const res = await register(form);
         if (!res.ok) return setError(res.message);

@@ -9,7 +9,7 @@ import ZoneTab from '../../components/ui/RentPage/ZoneTab'
 import LockerGrid from '../../components/ui/RentPage/LockerGrid'
 import { LOCKER_LAYOUTS } from '../../data/lockerslayout'
 import DetailInfo from '../../components/ui/RentPage/DetailInfo'
-import { authHeader } from '../../utils/auth'
+import { authHeader, getCurrentUser } from '../../utils/auth'
 
 const HEADER_HEIGHT = 80
 
@@ -49,6 +49,8 @@ export default function RentPage() {
   const store = getStoreById(storeId)
 
   const isLoggedIn = Boolean(authHeader().Authorization)
+  // 管理者帳號只用來管理、不能預約(後端也會擋,回 403);頁面還是可以看,方便確認使用者看到的畫面
+  const isAdmin = isLoggedIn && getCurrentUser()?.role === 'admin'
   const handleLogin = () => {
     navigate('/login', { state: { from: `/rent/${storeId}` } })
   }  
@@ -236,6 +238,7 @@ export default function RentPage() {
             mode={mode}
             error={bookError}
             isLoggedIn={isLoggedIn}
+            isAdmin={isAdmin}
             onLogin={handleLogin}
             onConfirm={handleConfirm}
           />

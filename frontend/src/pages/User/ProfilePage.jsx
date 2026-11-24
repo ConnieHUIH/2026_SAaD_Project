@@ -186,7 +186,10 @@ export default function ProfilePage() {
 
         {/* 其他操作 */}
         <section className="account-card account-btn-row profile-actions">
-          <button className="account-btn" onClick={() => navigate('/orders')}>查看我的預約</button>
+          {/* 管理者帳號不能預約,改成前往管理者後台 */}
+          {user.role === 'admin'
+            ? <button className="account-btn" onClick={() => navigate('/admin')}>前往管理者後台</button>
+            : <button className="account-btn" onClick={() => navigate('/orders')}>查看我的預約</button>}
           <button className="btn-secondary account-btn-secondary" onClick={handleLogout}>登出</button>
         </section>
       </main>
