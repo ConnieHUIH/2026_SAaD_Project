@@ -8,6 +8,7 @@ import AuthPage from './pages/User/AuthPage';
 import ProfilePage from './pages/User/ProfilePage'
 import OrdersPage from './pages/User/OrdersPage'
 import OrderDetailPage from './pages/User/OrderDetailPage'
+import AdminPage from './pages/Admin/AdminPage'
 
 function App() {
   return (
@@ -25,6 +26,9 @@ function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/orders" element={<OrdersPage />} />
         <Route path="/orders/:orderNo" element={<OrderDetailPage />} />
+        {/* 管理者端頁面 */}
+        <Route path="/admin" element={<AdminPage />} />
+        <Route path="/admin/*" element={<AdminPage />} />
       </Routes>
     </BrowserRouter>
   )
