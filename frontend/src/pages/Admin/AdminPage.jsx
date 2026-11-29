@@ -224,6 +224,13 @@ export default function AdminPage() {
             <strong>管理功能</strong>
             <div className="admin-menu-list">
               <button
+                className={`admin-menu-btn ${activeTab === 'dashboard' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('dashboard')}
+              >
+                <span>營運總覽</span>
+              </button>
+              
+              <button
                 className={`admin-menu-btn ${activeTab === 'lockers' ? 'is-active' : ''}`}
                 onClick={() => setActiveTab('lockers')}
               >
@@ -231,13 +238,6 @@ export default function AdminPage() {
                 {maintenanceCount > 0 && (
                   <span className="admin-menu-badge badge-warning">{maintenanceCount}維修</span>
                 )}
-              </button>
-
-              <button
-                className={`admin-menu-btn ${activeTab === 'dashboard' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('dashboard')}
-              >
-                <span>營運總覽</span>
               </button>
 
               <button
@@ -404,61 +404,6 @@ export default function AdminPage() {
             />
           )}
         </section>
-
-        {/* 右欄：站點監控清單 (與首頁 aside.home-stations 完全一致) */}
-        <aside className="admin-stations-col">
-          <div className="admin-stations-header">
-            <strong>選擇站點</strong>
-            <span>共 {stores.length} 站</span>
-          </div>
-
-          <div className="admin-stations-list">
-            {stores.map((store) => {
-              const isSelected = selectedStation === store.id
-              const status = getStatus(store)
-              const available = getAvailable(store)
-              const total = getTotal(store)
-              const large = getLargeAvailable(store)
-              const small = getSmallAvailable(store)
-              const percent = total ? Math.round((available / total) * 100) : 0
-
-              return (
-                <div
-                  key={store.id}
-                  className={`admin-station-card ${isSelected ? 'is-selected' : ''}`}
-                  style={{ '--status-color': status.color }}
-                  onClick={() => {
-                    // 若已選中此站點，再次點擊取消篩選；否則選取該站點
-                    setSelectedStation(isSelected ? 'all' : store.id)
-                  }}
-                >
-                  <div className="admin-station-card-top">
-                    <span className="admin-station-card-name">{store.name}</span>
-                    <span className="admin-station-card-tag">{status.text}</span>
-                  </div>
-
-                  <div className="admin-station-card-line">{store.line}</div>
-
-                  <div className="admin-station-card-bottom">
-                    <span>
-                      可用 <b>{available}</b> / {total}
-                    </span>
-                    <span>
-                      大 {large} • 小 {small}
-                    </span>
-                  </div>
-
-                  <div className="admin-station-card-bar">
-                    <div
-                      className="admin-station-card-fill"
-                      style={{ width: `${percent}%` }}
-                    />
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </aside>
       </main>
 
       {/* 操作成功 Toast 提示 */}

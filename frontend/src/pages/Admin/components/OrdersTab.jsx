@@ -54,14 +54,26 @@ export default function OrdersTab({
   // 付款方式名稱
   const getPaymentMethodName = (pm) => {
     switch (pm) {
-      case 'creditCard':
-        return '信用卡'
       case 'linePay':
         return 'LINE Pay'
       case 'easyWallet':
         return '悠遊付'
+      case 'jkoPay':
+        return '街口支付'
       case 'taiwanPay':
         return '台灣Pay'
+      case 'wechatPay':
+        return '微信支付'
+      case 'alipay':
+        return '支付寶'
+      case 'piWallet':
+        return 'Pi 拍錢包'
+      case 'gamaPay':
+        return '橘子支付'
+      case 'allPay':
+        return '歐付寶'
+      case 'pxPayPlus':
+        return '全盈 +PAY'
       default:
         return pm || '線上支付'
     }
