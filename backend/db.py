@@ -8,7 +8,7 @@ DB_PATH = Path(__file__).resolve().parent / "locker.db"
 
 # 資料表結構的版本：改了 schema.sql 就把這個數字 +1，
 # 大家啟動後端時會自動偵測到版本不同、重建資料庫
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7
 
 
 def get_connection():

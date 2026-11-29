@@ -43,7 +43,7 @@
   - [x] 標籤說明 Card 
         components\ui\homepage\InstructionModal
 
-- [ ] **3. 租借流程-RentPage**（櫃位點選邏輯與資料傳遞）(2026/11/06~11/15)
+- [x] **3. 租借流程-RentPage**（櫃位點選邏輯與資料傳遞）(2026/11/06~11/15)
   - [x] 標頭列
         src/components/ui/InnerPageTopBar.jsx
   - [x] 左側-上 站點資訊&圖片
@@ -55,9 +55,8 @@
         區域切換按鈕: src/components/ui/RentPage/ZoneTab.jsx
         櫃位選擇: src/components/ui/RentPage/LockerGrid.jsx, src/components/ui/RentPage/LockerGrid.css
         櫃位形狀配置: src/data/lockerslayout.js
-  - [ ] 右側 結帳區
+  - [x] 右側 結帳區
         src/components/ui/RentPage/BookingPanal.jsx, src/components/ui/RentPage/BookingPanal.css (懸浮頁面)
-     - [ ] 若使用者未登入，按下預約後要跳轉到登入頁面(按鈕寫【登入後預約】)
   - [x] 底部 詳細資訊區
         src/components/ui/RentPage/DetailInfo.jsx
 
@@ -67,9 +66,10 @@
   - [x] 付款視窗
         src/ui/ReceiptPage/PaymentModal.jsx, src/ui/ReceiptPage/PaymentModal.css、
         src/ui/ReceiptPage/QRCodeDemo.jsx 
-- [ ] **5. 確認頁面** (2026/11/15~11/17)
+- [x] **5. 確認頁面** (2026/11/15~11/17)
+        src/pages/ConfirmationPage.jsx, src/pages/ConfirmationPage.css
 
-- [ ] **5. 開櫃 Modal**（模擬硬體互動）(2026/11/18~11/22)
+- [x] **5. 開櫃 Modal**（改成在預約清單顯示開櫃碼）(2026/11/16~11/17)
 
 - [x] **6. HomePage-用戶資訊與查看訂單** (2026/11/03~11/09)
         預約訂單查看: src\pages\OrdersPage.jsx, src\pages\OrdersPage.css、
@@ -78,9 +78,33 @@
 - [x] **7. 登入註冊頁面-AuthPage** (2026/11/03~11/09)
         src\pages\AuthPage.jsx, src\pages\AuthPage.css、
         src\pages\AccountPage.css
-- [ ] **8. 管理者端頁面切版** (2026/11/22~11/23)
-- [ ] **9. 租借數據頁面** (2026/11/23~11/28)
-- [ ] **10. Debug & 防範機制**
+- [x] **8. 管理者端頁面切版** (2026/11/17~11/18)
+- [ ] **9. 管理者頁面** (2026/11/18~11/28)
+- [ ] **10. Debug & 防範機制 & 功能優化**(2026/11/17~11/24)
+  - [x] 兩人同時搶訂同一個櫃子（併發處理）- 非此階段完成
+  - [ ] 使用者找不到合適的連續空檔（時段衝突引導）
+  - [ ] Components-付款過程的倒數計時器
+        src/ui/PaymentTimer.jsx
+      - [ ] (NEW)重整ReceiptPage頁面就會重啟計時器
+  - [ ] Components-預約清單列 
+      - [x] 1. QR Code和密碼隱藏在內頁面 
+      - [x] 2.狀態是【待付款】要有連結跳到付費畫面(RentPage)可以繼續付款 
+      - [ ] 3.刪除訂單紀錄 
+      - [x] 4.顯示交易時間 
+      - [x] 5.顯示付款方式
+      - [x] 6.(NEW) OrderDetailPage-逾時未付款>總金額要寫$0
+  - [ ] Bug-忘記關櫃門 / 如何判定「真正結束租借」=>有結束租借紐...?
+      - [ ] 目前到期顯示逾期未使用，要讓他用時顯示使用
+  - [ ] Bug-ReceiptPage按取消並回上一頁 但訂單卻被記錄成為尚未付款
+  - [ ] 狀態State-ReceiptPage(十分鐘到期後，畫面重整要消失)
+  - [ ] 狀態State-密碼、QR Code等狀態要定時更新，而非需要重整才更新 
+  - [ ] Flow-若已過十分鐘應該要按下付款後不能付款，而非點了綁定後才說不能用
+  - [ ] Flow-若已綁定完付費方式，回前頁時應該就要顯示完成而不是再次按了付費 > 綁定時才說已付款且因此卡住無法跳轉確認頁面
+  - [ ] Bug-惡意反覆「租借又取消」的濫用防護 or 包下所有櫃子後取消
+  - [ ] Bug-前一位使用者未取物，影響下一位租借（清櫃緩衝）、現場櫃位&線上櫃位問題
+  - [ ] Functions-逾期收費
+  - [ ] Functions-到期提醒
+
 
 **基本資料夾**
 node_modules：第三方代碼褲

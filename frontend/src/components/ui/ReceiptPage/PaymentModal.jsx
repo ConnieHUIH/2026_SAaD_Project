@@ -1,5 +1,6 @@
 import QRCodeDemo, { DEMO_URL_CONFIRM, DEMO_URL_LOCKER_OPEN } from './QRCodeDemo'
 import './PaymentModal.css'
+import PaymentTimer from '../../ui/PaymentTimer'
 
 export default function PaymentModal({
   isOverlayVisible,
@@ -7,6 +8,7 @@ export default function PaymentModal({
   isProcessing,
   selectedPay,
   amount,
+  secondsLeft,
   onCancel,
   onComplete
 }) 
@@ -35,6 +37,9 @@ export default function PaymentModal({
             ) : (
               <div>
                 <span className="pay-badge">{selectedPay} 付款</span>
+                <div style={{ marginBottom: '12px' }}>
+                  <PaymentTimer secondsLeft={secondsLeft} />
+                </div>
                 <h3 className="pay-title">請使用手機完成付款</h3>
                 <p className="pay-desc">
                   請打開 {selectedPay} App 掃描下方 QR Code，或點擊下方按鈕模擬完成付款。
