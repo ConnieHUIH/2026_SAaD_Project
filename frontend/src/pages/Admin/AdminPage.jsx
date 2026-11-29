@@ -41,8 +41,8 @@ export default function AdminPage() {
   const [access, setAccess] = useState('checking')
   const [admin, setAdmin] = useState(null)
 
-  // 預設頁籤為「櫃位監控」工作台
-  const [activeTab, setActiveTab] = useState('lockers')
+  // 預設頁籤
+  const [activeTab, setActiveTab] = useState('dashboard')
   const [selectedStation, setSelectedStation] = useState('all')
 
   // 後端資料（載入前 data 是 null）
