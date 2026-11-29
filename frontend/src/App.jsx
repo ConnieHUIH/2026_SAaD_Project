@@ -7,6 +7,7 @@ import './App.css'
 import AuthPage from './pages/User/AuthPage';
 import ProfilePage from './pages/User/ProfilePage'
 import OrdersPage from './pages/User/OrdersPage'
+import AdminPage from './pages/Admin/AdminPage'
 import OrderDetailPage from './pages/User/OrderDetailPage'
 import AdminPage from './pages/Admin/AdminPage'
 

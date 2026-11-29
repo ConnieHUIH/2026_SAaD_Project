@@ -38,7 +38,8 @@ export default function UserProfile() {
         { label: '登出', action: handleLogout }
       ]
     : [
-        { label: '登入 / 註冊', action: () => navigate('/login') }
+        { label: '登入 / 註冊', action: () => navigate('/login') },
+        { label: '管理者後台', action: () => navigate('/admin') }
       ]
 
   // 點到元件外面(空白處)就關閉選單
