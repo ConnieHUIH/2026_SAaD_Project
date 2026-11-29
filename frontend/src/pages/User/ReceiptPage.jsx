@@ -5,18 +5,23 @@ import StepBar from '../../components/ui/StepBar'
 import WarningIcon from '../../components/ui/ReceiptPage/WarningIcon'
 import PaymentModal from '../../components/ui/ReceiptPage/PaymentModal'
 import PaymentTimer from '../../components/ui/PaymentTimer'
+import { apiRequest } from '../../utils/auth'
+import { getPublicOrigin } from '../../utils/publicOrigin'
 import { authHeader } from '../../utils/auth'
 import './ReceiptPage.css'
 
 const PAY_CODE = {
-  linepay: 'linePay', '悠遊付': 'easyWallet', '台灣Pay': 'taiwanPay',
+  'LINEpay': 'linePay', '悠遊付': 'easyWallet', '台灣Pay': 'taiwanPay','街口支付': 'jkoPay',
   '微信支付': 'wechatPay', '支付寶': 'alipay', 'Pi錢包': 'piWallet',
   '橘子支付': 'gamaPay', '歐付寶': 'allPay', '全盈+PAY': 'pxPayPlus'
 }
 
+const MIN_SPIN_MS = 1500 // 付款處理中至少轉這麼久,避免閃一下就跳頁
+
+
 export default function ReceiptPage() {
   const navigate = useNavigate()
-  const [selectedPay, setSelectedPay] = useState('linepay')
+  const [selectedPay, setSelectedPay] = useState('悠遊付')
   const { state } = useLocation()
   const order = state?.order
 
@@ -24,8 +29,8 @@ export default function ReceiptPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
 
+  // 付款期限
   const [deadline] = useState(() =>
-    // 付款期限以後端的 holdExpiresAt 為準(保留時間可以在管理者後台調整);從預約查看回來付款時也會接著倒數
     order?.holdExpiresAt ? new Date(order.holdExpiresAt).getTime() : Date.now() + 10 * 60 * 1000
   )
   const [secondsLeft, setSecondsLeft] = useState(() =>
@@ -36,22 +41,35 @@ export default function ReceiptPage() {
     window.scrollTo(0, 0)
   }, [])
 
+    // 倒數
   useEffect(() => {
     if (!order || isProcessing) return
-
     const timer = setInterval(() => {
       const remaining = Math.max(0, Math.floor((deadline - Date.now()) / 1000))
       setSecondsLeft(remaining)
-
       if (remaining === 0) {
         clearInterval(timer)
         alert('付款逾時，系統已自動釋放該櫃位，請重新預約。')
         navigate(-1)
       }
     }, 1000)
-
     return () => clearInterval(timer)
   }, [order, deadline, isProcessing, navigate])
+
+  // short polling:付款視窗開著時,每 2 秒問後端,手機付完就自動跳轉
+  useEffect(() => {
+    if (!order || !isModalOpen || isProcessing) return
+    const t = setInterval(async () => {
+      if (document.hidden) return
+      const res = await apiRequest(`/api/reservations/${order.orderNo}`)
+      if (res.ok && res.data.status === 'paid') {
+        clearInterval(t)
+        setIsModalOpen(false)
+        navigate('/confirmed', { state: { order: res.data, payMethod: selectedPay } })
+      }
+    }, 2000)
+    return () => clearInterval(t)
+  }, [order, isModalOpen, isProcessing, selectedPay, navigate])
 
   // Early return 放在所有 Hooks 之後
   if (!order) {
@@ -66,22 +84,26 @@ export default function ReceiptPage() {
     )
   }
 
+  const payCode = PAY_CODE[selectedPay]
+  const payQrValue = payCode ? 
+  `${getPublicOrigin()}/confirm-pay?orderNo=${encodeURIComponent(order.orderNo)}&method=${payCode}`
+  : ''
+
   const fmt = (s) => s.replace('T', ' ').slice(0, 16)
   const sizeLabel = order.locker.size === 'large' ? 'L' : 'S'
   const mode = order.billableHours >= 24 ? '日租' : '小時制'
 
   const paymentMethods = [
-    { id: '現金支付', name: '現金支付', available: false },
     { id: '悠遊付', name: '悠遊付 EasyWallet', available: true },
-    { id: 'linepay', name: 'LINE Pay', available: true },
-    { id: '街口支付', name: '街口支付', available: false },
-    { id: '台灣Pay', name: '台灣 Pay', available: false },
+    { id: '街口支付', name: '街口支付', available: true },
+    { id: '台灣Pay', name: '台灣 Pay', available: true },
+    { id: '全盈+PAY', name: '全盈 +PAY', available: true },
+    { id: 'linepay', name: 'LINE Pay', available: false },
     { id: '微信支付', name: '微信支付 WeChat Pay', available: false },
     { id: '支付寶', name: '支付寶 AliPay', available: false },
     { id: 'Pi錢包', name: 'Pi 拍錢包', available: false },
     { id: '橘子支付', name: '橘子支付 Gash Pay', available: false },
     { id: '歐付寶', name: '歐付寶 AllPay', available: false },
-    { id: '全盈+PAY', name: '全盈 +PAY', available: false }
   ]
 
   const handleStartPayment = () => {
@@ -93,14 +115,20 @@ export default function ReceiptPage() {
   }
 
   const handleCompletePayment = async () => {
+    if (!payCode) {
+      alert('此付款方式尚未開放')
+      return
+    }
     setIsProcessing(true)
     try {
-      const res = await fetch(`/api/reservations/${order.orderNo}/pay`, {
-        method: 'POST',
-        // 後端只讓訂單本人付款,要帶登入憑證
-        headers: { 'Content-Type': 'application/json', ...authHeader() },
-        body: JSON.stringify({ paymentMethod: PAY_CODE[selectedPay] })
-      })
+      const [res] = await Promise.all([
+        fetch(`/api/reservations/${order.orderNo}/pay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeader() },
+          body: JSON.stringify({ paymentMethod: payCode[selectedPay] })
+        }),
+        new Promise((r) => setTimeout(r, MIN_SPIN_MS))
+      ])
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.detail || '付款失敗')
       setIsModalOpen(false)
@@ -144,7 +172,7 @@ export default function ReceiptPage() {
                 <p style={{ fontSize: '14px' }}>訂單編號 {order.orderNo}</p>
               </div>
             </div>
-          </div>
+          
 
           {/* 內容明細區 */}
           <div className="receipt-body">
@@ -237,7 +265,7 @@ export default function ReceiptPage() {
               </button>
             </div>
           </div>
-
+        </div>
       </main>
 
       {/* PaymentModal，並傳入 secondsLeft */}
@@ -246,10 +274,12 @@ export default function ReceiptPage() {
         isModalOpen={isModalOpen}
         isProcessing={isProcessing}
         selectedPay={selectedPay}
+        qrValue={payQrValue}
         amount={order.amount}
         secondsLeft={secondsLeft}
         onCancel={() => setIsModalOpen(false)}
         onComplete={handleCompletePayment}
+        
       />
     </div>
   )

@@ -2,15 +2,17 @@ import { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
 import StepBar from '../../components/ui/StepBar'
-import QRCodeDemo, { DEMO_URL_CONFIRM, DEMO_URL_LOCKER_OPEN } from '../../components/ui/ReceiptPage/QRCodeDemo'
+import QRCodeDemo from '../../components/ui/ReceiptPage/QRCodeDemo'
 import './ConfirmationPage.css'
+import { getPublicOrigin } from '../../utils/publicOrigin'
+import { apiRequest } from '../../utils/auth'   // 輪詢要用
 
 export default function ConfirmationPage() {
   const navigate = useNavigate()
   const { state } = useLocation()
   
-  const order = state?.order  
-  const payMethod = state?.payMethod || 'LINE Pay'
+  const [order, setOrder] = useState(state?.order || null)
+  const payMethod = state?.payMethod || '悠遊付'
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -21,6 +23,17 @@ export default function ConfirmationPage() {
     const t = setInterval(() => setNow(Date.now()), 30000)
     return () => clearInterval(t)
   }, [])
+
+  //輪巡
+  useEffect(() => {
+    if (!order || ['completed', 'cancelled', 'expired', 'missed'].includes(order.status)) return
+    const t = setInterval(async () => {
+      if (document.hidden) return
+      const res = await apiRequest(`/api/reservations/${order.orderNo}`)
+      if (res.ok && res.data.status !== order.status) setOrder(res.data)
+    }, 3000)
+    return () => clearInterval(t)
+  }, [order])
 
   if (!order) {
     return (
@@ -39,7 +52,7 @@ export default function ConfirmationPage() {
   const sizeLabel = order.locker.size === 'large' ? 'L' : 'S'
   const mode = order.billableHours >= 24 ? '日租' : '小時制'
   const endMs = new Date(order.end).getTime()
-  
+
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
       
@@ -59,7 +72,7 @@ export default function ConfirmationPage() {
               ✓
             </div>
             <div style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '4px' }}>
-              預約成功！
+              {order.status === 'paid' ? '預約成功！' : order.statusText}
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text)' }}>
               訂單編號 {order.orderNo} · 已透過 {payMethod} 完成授權。
@@ -84,12 +97,16 @@ export default function ConfirmationPage() {
 
               {/* 模擬 QR Code 區塊 */}
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
+                {order.accessCode ? (
                   <QRCodeDemo
-                    value={DEMO_URL_LOCKER_OPEN} 
+                    value={`${getPublicOrigin()}/locker-open?orderNo=${encodeURIComponent(order.orderNo)}&code=${encodeURIComponent(order.accessCode)}`} 
                     isExpired={['completed', 'cancelled', 'expired'].includes(order.status) || now > endMs}
                     isInactive={now < new Date(order.start).getTime()}
                     inactiveText={`${order.start.replace('T', ' ').slice(0, 16)}\n生效`}
                   />
+                ) : (
+                  <p style={{ color: 'var(--text-muted)' }}>付款後產生</p>
+                )}
               </div>
 
               <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '4px' }}>

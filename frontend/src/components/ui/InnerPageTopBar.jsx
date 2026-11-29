@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import ThemeToggle from '../../components/ui/ThemeToggle'
 import UserProfile from '../../components/ui/UserProfile'
-
+import NotificationCenter from '../../components/ui/NotificationCenter'
 const HEADER_HEIGHT = 80 // 定義在元件內或獨立存成 config
 
 export default function InnerPageTopBar() {
@@ -41,6 +41,7 @@ export default function InnerPageTopBar() {
         {/* 右側: 深淺色模式(如果要浮起來position: 'fixed', right: '20px') & UserProfile */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px'}}>
             <ThemeToggle /> 
+            <NotificationCenter />
             <UserProfile /> 
         </div>
       </header>
