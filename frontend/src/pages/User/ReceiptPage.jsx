@@ -7,6 +7,7 @@ import PaymentModal from '../../components/ui/ReceiptPage/PaymentModal'
 import PaymentTimer from '../../components/ui/PaymentTimer'
 import { apiRequest } from '../../utils/auth'
 import { getPublicOrigin } from '../../utils/publicOrigin'
+import { authHeader } from '../../utils/auth'
 import './ReceiptPage.css'
 
 const PAY_CODE = {
@@ -48,7 +49,7 @@ export default function ReceiptPage() {
       setSecondsLeft(remaining)
       if (remaining === 0) {
         clearInterval(timer)
-        alert('付款逾時（超過 10 分鐘），系統已自動釋放該櫃位，請重新預約。')
+        alert('付款逾時，系統已自動釋放該櫃位，請重新預約。')
         navigate(-1)
       }
     }, 1000)
@@ -123,8 +124,8 @@ export default function ReceiptPage() {
       const [res] = await Promise.all([
         fetch(`/api/reservations/${order.orderNo}/pay`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ paymentMethod: payCode })
+          headers: { 'Content-Type': 'application/json', ...authHeader() },
+          body: JSON.stringify({ paymentMethod: payCode[selectedPay] })
         }),
         new Promise((r) => setTimeout(r, MIN_SPIN_MS))
       ])

@@ -26,15 +26,20 @@ export default function UserProfile() {
     navigate('/')
   }
 
-  // 沒登入:只有「登入 / 註冊」;登入後:個人檔案、預約查看、登出
+  // 沒登入:只有「登入 / 註冊」;一般會員:個人檔案、預約查看、登出
+  // 管理者帳號(role 是 admin):管理者後台、個人檔案、登出(管理者不能預約,所以沒有「預約查看」)
+  // 其他人就算自己輸入 /admin 也會被擋(後端也會檢查)
+  const isAdmin = user?.role === 'admin'
   const items = user
     ? [
+        ...(isAdmin ? [{ label: '管理者後台', action: () => navigate('/admin') }] : []),
         { label: '個人檔案', action: () => navigate('/profile') },
-        { label: '預約查看', action: () => navigate('/orders') },
+        ...(isAdmin ? [] : [{ label: '預約查看', action: () => navigate('/orders') }]),
         { label: '登出', action: handleLogout }
       ]
     : [
-        { label: '登入 / 註冊', action: () => navigate('/login') }
+        { label: '登入 / 註冊', action: () => navigate('/login') },
+        { label: '管理者後台', action: () => navigate('/admin') }
       ]
 
   // 點到元件外面(空白處)就關閉選單

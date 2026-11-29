@@ -1,12 +1,14 @@
 import './BookingPanal.css'
-import { PRICE_PER_HOUR, billableHours, calcAmount } from '../../../utils/pricing'
+import { PRICE_PER_HOUR, billableHours } from '../../../utils/pricing'
 
 const fmt = (s) => s.replace('T', ' ')
 
-export default function BookingPanel({ top, selectedLocker, zoneName, range, mode, error, isLoggedIn, onLogin, onConfirm }) {
+export default function BookingPanel({ top, selectedLocker, zoneName, prices, range, mode, error, isLoggedIn, isAdmin, onLogin, onConfirm }) {
   const size = selectedLocker?.size
+  // 價格以後端為準(管理者後台可以改);後端還沒回應時先用預設價格
+  const priceOf = (s) => prices?.[s] ?? PRICE_PER_HOUR[s]
   const hours = selectedLocker ? billableHours(range.start, range.end) : 0
-  const amount = selectedLocker ? calcAmount(size, range.start, range.end) : 0
+  const amount = selectedLocker ? hours * priceOf(size) : 0
 
   return (
     <aside onClick={(e) => e.stopPropagation()} className="panal-design" 
@@ -52,7 +54,7 @@ export default function BookingPanel({ top, selectedLocker, zoneName, range, mod
 
           {/* 總金額 */}
           <div className="receipt-row" style={{ alignItems: 'center' }}>
-            <span style={{ fontWeight: 'bold' }}>{hours} 小時 × ${PRICE_PER_HOUR[size]}</span>
+            <span style={{ fontWeight: 'bold' }}>{hours} 小時 × ${priceOf(size)}</span>
             <strong style={{ color: '#7da6c3', fontSize: '18px' }}>${amount}</strong>
           </div>
         </div>
@@ -86,14 +88,20 @@ export default function BookingPanel({ top, selectedLocker, zoneName, range, mod
 
       {/* 錯誤訊息與費率 */}
       {error && <p style={{ color: '#dc3545', fontSize: '12px' }}>{error}</p>}
+      {/* 管理者帳號不能預約(後端也會擋) */}
+      {isAdmin && (
+        <p style={{ color: '#dc3545', fontSize: '12px' }}>
+          管理者帳號只用來管理，不能預約；要寄物請改用一般會員帳號登入
+        </p>
+      )}
       <p style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--text-muted)', marginBottom: '12px' }}>
-        費率：大櫃 (L) ${PRICE_PER_HOUR.large}/小時、小櫃 (S) ${PRICE_PER_HOUR.small}/小時
+        費率：大櫃 (L) ${priceOf('large')}/小時、小櫃 (S) ${priceOf('small')}/小時
       </p>
       {/* 按鈕 */}
       <button className="rent-btn" 
-        disabled={!selectedLocker} 
+        disabled={!selectedLocker || isAdmin} 
         onClick={isLoggedIn ? onConfirm : onLogin}>
-          {isLoggedIn ? '確認預訂' : '登入後預約'}
+          {isAdmin ? '管理者帳號不能預約' : isLoggedIn ? '確認預訂' : '登入後預約'}
       </button>
       
     </aside>

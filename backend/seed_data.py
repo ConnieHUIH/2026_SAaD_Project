@@ -99,9 +99,11 @@ PAYMENT_METHODS = [
 
 # 帳號
 # - 示範使用者：沒有密碼、不能登入；初始的「使用中」示範預約，以及沒登入時建立的訂單都記在這裡
-# - 測試使用者／管理者：沿用前端組員原本 data/users.js 的測試帳號（正式上線前要刪掉）
+# - 測試使用者：沿用前端組員原本 data/users.js 的測試帳號（正式上線前要刪掉）
+# - 管理者：只有 role 是 admin 的帳號能進管理者後台（正式上線前要換掉這組公開的密碼）
+ADMIN_ACCOUNT = {"name": "管理者", "email": "admin@gmail.com", "phone": None, "role": "admin", "password": "admin123"}
 USERS = [
     {"name": "示範使用者", "email": "demo@example.com", "phone": None, "role": "user", "password": None},
     {"name": "測試使用者", "email": "user@test.com", "phone": "0912345678", "role": "user", "password": "123456"},
-    {"name": "管理者", "email": "admin@test.com", "phone": None, "role": "admin", "password": "admin123"},
+    ADMIN_ACCOUNT,
 ]

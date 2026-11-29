@@ -7,6 +7,7 @@ import './App.css'
 import AuthPage from './pages/User/AuthPage';
 import ProfilePage from './pages/User/ProfilePage'
 import OrdersPage from './pages/User/OrdersPage'
+import AdminPage from './pages/Admin/AdminPage'
 import OrderDetailPage from './pages/User/OrderDetailPage'
 import ConfirmPayPage from './components/ui/ConfirmPayPage'
 import LockerOpenPage from './components/ui/LockerOpenPage'
@@ -30,6 +31,9 @@ function App() {
         {/* 跨裝置掃描顯示頁面 */}        
         <Route path="/confirm-pay" element={<ConfirmPayPage />} />
         <Route path="/locker-open" element={<LockerOpenPage />} />
+        {/* 管理者端頁面 */}
+        <Route path="/admin" element={<AdminPage />} />
+        <Route path="/admin/*" element={<AdminPage />} />
       </Routes>
     </BrowserRouter>
   )
