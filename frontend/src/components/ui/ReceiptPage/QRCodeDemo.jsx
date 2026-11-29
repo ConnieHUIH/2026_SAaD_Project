@@ -1,8 +1,8 @@
 import { QRCodeSVG } from 'qrcode.react'
 
 // 示範網址:匯出給各頁面使用,掃描後會看到對應的示意圖
-export const DEMO_URL_CONFIRM = 'https://raw.githubusercontent.com/ConnieHUIH/2026-saad-demo-assets/main/demo/demo-comfirm.jpg'
-export const DEMO_URL_LOCKER_OPEN = 'https://raw.githubusercontent.com/ConnieHUIH/2026-saad-demo-assets/main/demo/demo-locker-open.jpg'
+export const DEMO_URL_CONFIRM = 'https://raw.githubusercontent.com/ConnieHUIH/2026-saad-demo-assets/main/demo/payment-successful-animated.svg'
+export const DEMO_URL_LOCKER_OPEN = 'https://raw.githubusercontent.com/ConnieHUIH/2026-saad-demo-assets/main/demo/unlocking-animated.svg'
 
 // isExpired: 已"失效"(取件完成、取消、過期)
 // isInactive: 尚未生效(租期還沒開始、未失效)

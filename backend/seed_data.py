@@ -86,6 +86,7 @@ LOCKER_SIZES = [
 PAYMENT_METHODS = [
     {"code": "creditCard", "name": "信用卡"},
     {"code": "linePay", "name": "LINE Pay"},
+    {"code": "jkoPay", "name": "街口支付"},
     {"code": "easyWallet", "name": "悠遊付"},
     {"code": "taiwanPay", "name": "台灣Pay"},
     {"code": "alipay", "name": "支付寶"},

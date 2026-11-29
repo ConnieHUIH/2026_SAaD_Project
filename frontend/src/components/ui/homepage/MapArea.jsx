@@ -67,6 +67,7 @@ export default function MapArea({ stores, selectedStore, onSelect, onOpenModal})
         {/* OpenStreetMap底圖 */}
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          referrerPolicy="origin"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         />
         {/* Map控制Zoom畫面大小的+-功能列(位置) */}

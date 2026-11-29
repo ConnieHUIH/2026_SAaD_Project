@@ -83,6 +83,10 @@ export default function OrderDetailPage() {
   const isPending = order.status === 'pending_payment'
   const holdExpired = order.holdExpiresAt && new Date(order.holdExpiresAt).getTime() <= now
 
+  const openQrValue = `${DEMO_URL_LOCKER_OPEN}?orderNo=${encodeURIComponent(order.orderNo)}${
+  order.accessCode ? `&code=${encodeURIComponent(order.accessCode)}` : ''
+  }`
+
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
       <main style={{ maxWidth: '520px', margin: '32px auto', padding: '0 20px 60px' }}>
@@ -131,7 +135,7 @@ export default function OrderDetailPage() {
                   boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
                 }}>
                   <QRCodeDemo
-                    value={DEMO_URL_LOCKER_OPEN}
+                    value={`${window.location.origin}/locker-open?orderNo=${order.orderNo}&code=${order.accessCode}`}
                     size={128}
                     isInactive={now < start.getTime()}
                     inactiveText={`${fmt(order.start)}\n準時生效`}

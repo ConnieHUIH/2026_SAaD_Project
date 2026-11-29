@@ -1,6 +1,7 @@
 import WelcomeTitle from './WelcomeTitle'
 import UserProfile from '../UserProfile'
 import ThemeToggle from '../ThemeToggle'
+import NotificationCenter from '../NotificationCenter'
 import './TopBar.css'
 
 // 頂部標題列:首頁、登入註冊、個人檔案、預約查看都共用
@@ -17,6 +18,7 @@ export default function TopBar() {
       <WelcomeTitle />
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <ThemeToggle /> {/* 深淺色切換 */}
+        <NotificationCenter />
         <UserProfile onClick={null} />
       </div>
     </div>
