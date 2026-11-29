@@ -78,7 +78,14 @@ def init_db():
         # 3. 付款方式
         for order, method in enumerate(PAYMENT_METHODS):
             conn.execute(
-                "INSERT INTO payment_methods (code, name, sort_order) VALUES (?, ?, ?)",
+                """
+                INSERT INTO payment_methods (code, name, sort_order, enabled)
+                VALUES (?, ?, ?, 1)
+                INSERT OR REPLACE(code) DO UPDATE SET
+                    name = excluded.name,
+                    sort_order = excluded.sort_order,
+                    enabled = 1
+                 """,
                 (method["code"], method["name"], order),
             )
 
