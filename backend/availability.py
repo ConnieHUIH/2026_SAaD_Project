@@ -12,6 +12,9 @@ LOCKER_BLOCKED_SQL = """
     OR EXISTS (
         SELECT 1 FROM reservations r
         WHERE r.locker_id = l.id
+          -- 只看還會佔用櫃位的訂單。這行跟 schema.sql 的 idx_reservations_active 索引條件一樣，
+          -- 資料庫才會用那個索引，不用把已取件、已取消的歷史訂單全部翻一遍（資料多時差上百倍）
+          AND r.status IN ('pending_payment', 'paid', 'in_use')
           AND (
                 -- 2. 已付款／使用中的預約，時段有重疊
                 (r.status IN ('paid', 'in_use')

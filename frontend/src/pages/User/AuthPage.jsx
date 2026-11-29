@@ -30,7 +30,10 @@ export default function AuthPage({ mode = 'login' }) {
       if (isLogin) {
         const res = await login(form.email, form.password);
         if (!res.ok) return setError(res.message);
-        navigate(from, { replace: true }); // 登入成功:回原本那頁(預設是首頁地圖)
+        // 登入成功:回原本那頁(預設是首頁地圖)
+        // 管理者帳號不能預約,所以直接進管理者後台(原本就是要去後台的頁面就照原本的)
+        const isAdmin = res.user?.role === 'admin';
+        navigate(isAdmin && !from.startsWith('/admin') ? '/admin' : from, { replace: true });
       } else {
         const res = await register(form);
         if (!res.ok) return setError(res.message);
@@ -87,10 +90,13 @@ export default function AuthPage({ mode = 'login' }) {
           <div className="account-field">
             <label htmlFor="auth-password">密碼</label>
             <input id="auth-password" name="password" type="password"
-                   placeholder={isLogin ? '請輸入密碼' : '至少 6 個字元'}
+                   placeholder={isLogin ? '請輸入密碼' : '至少 8 個字元'}
                    autoComplete={isLogin ? 'current-password' : 'new-password'}
-                   minLength={isLogin ? undefined : 6}
+                   minLength={isLogin ? undefined : 8}
                    value={form.password} onChange={handleChange} required />
+            {!isLogin && (
+              <span className="account-hint">不能用 12345678、password 這類常見密碼，也不能跟 Email 一樣</span>
+            )}
           </div>
 
           {error && <p className="account-message is-error">{error}</p>}

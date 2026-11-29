@@ -164,13 +164,13 @@ export default function ProfilePage() {
             </div>
             <div className="account-field">
               <label htmlFor="pw-next">新密碼</label>
-              <input id="pw-next" type="password" autoComplete="new-password" minLength={6} required
-                     placeholder="至少 6 個字元"
+              <input id="pw-next" type="password" autoComplete="new-password" minLength={8} required
+                     placeholder="至少 8 個字元，不能用常見密碼"
                      value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
             </div>
             <div className="account-field">
               <label htmlFor="pw-confirm">再輸入一次新密碼</label>
-              <input id="pw-confirm" type="password" autoComplete="new-password" minLength={6} required
+              <input id="pw-confirm" type="password" autoComplete="new-password" minLength={8} required
                      value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
             </div>
 
@@ -186,7 +186,10 @@ export default function ProfilePage() {
 
         {/* 其他操作 */}
         <section className="account-card account-btn-row profile-actions">
-          <button className="account-btn" onClick={() => navigate('/orders')}>查看我的預約</button>
+          {/* 管理者帳號不能預約,改成前往管理者後台 */}
+          {user.role === 'admin'
+            ? <button className="account-btn" onClick={() => navigate('/admin')}>前往管理者後台</button>
+            : <button className="account-btn" onClick={() => navigate('/orders')}>查看我的預約</button>}
           <button className="btn-secondary account-btn-secondary" onClick={handleLogout}>登出</button>
         </section>
       </main>

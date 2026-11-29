@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 export default function OverdueTab({
   overdueItems,
@@ -7,43 +7,53 @@ export default function OverdueTab({
   selectedStation,
   onProcessClaim,
   onExecuteMoveToStorage,
+  settings,
   showToast,
 }) {
+  // 規則數字從後台設定來（系統設定改了這裡跟著變）
+  const threshold = settings?.autoMoveThresholdHours ?? 24
+  const maxDays = settings?.maxStorageDays ?? 30
+  const feePerDay = settings?.storageFeePerDay ?? 100
+
   const [activeSubTab, setActiveSubTab] = useState('storage') // 'storage' (保管清單) | 'alerts' (待處置逾期櫃)
   const [claimModalItem, setClaimModalItem] = useState(null)
   const [claimRemark, setClaimRemark] = useState('本人出示身分證件核驗無誤，現場結清款項並領回。')
 
   // 移出保管彈窗
   const [moveModalLocker, setMoveModalLocker] = useState(null)
-  const [sealNo, setSealNo] = useState(`SEAL-${Math.floor(10000 + Math.random() * 90000)}`)
+  const [sealNo, setSealNo] = useState(() => `SEAL-${Math.floor(10000 + Math.random() * 90000)}`)
   const [itemDesc, setItemDesc] = useState('行李箱乙只及隨身物品')
   const [inspectorName, setInspectorName] = useState('台北捷運站務督導員 #8812')
 
-  // 找出目前所有逾期櫃位
+  // 可以移出保管的櫃位：寄放滿設定時數、而且已過預約結束時間（後端判斷，見 canMoveToStorage）
   const overdueLockers = lockers.filter((l) => {
     if (selectedStation && selectedStation !== 'all' && l.stationId !== selectedStation) return false
-    return l.status === 'overdue' || (l.overdueHours && l.overdueHours >= 24)
+    return l.canMoveToStorage
   })
 
-  // 執行領回
-  const handleConfirmClaim = () => {
+  // 執行領回（後端結算費用並結案）
+  const handleConfirmClaim = async () => {
     if (!claimModalItem) return
-    onProcessClaim(claimModalItem.storageId, claimRemark)
-    showToast(`保管品【${claimModalItem.storageId}】已成功辦理領回並結案！`)
-    setClaimModalItem(null)
+    const result = await onProcessClaim(claimModalItem.storageId, claimRemark)
+    if (result) {
+      showToast(`保管品【${claimModalItem.storageId}】已辦理領回並結案，結算 NT$ ${result.totalFee}。`)
+      setClaimModalItem(null)
+    }
   }
 
   // 執行移出保管登記
-  const handleConfirmMove = () => {
+  const handleConfirmMove = async () => {
     if (!moveModalLocker) return
-    onExecuteMoveToStorage({
+    const result = await onExecuteMoveToStorage({
       locker: moveModalLocker,
       sealNo,
       itemDesc,
       inspectorName,
     })
-    showToast(`已成功將置物櫃【${moveModalLocker.code}】物品移出保管，櫃位已釋出為空閒狀態！`)
-    setMoveModalLocker(null)
+    if (result) {
+      showToast(`已將置物櫃【${moveModalLocker.code}】物品移出保管（案號 ${result.storageId}），櫃位已釋出！`)
+      setMoveModalLocker(null)
+    }
   }
 
   return (
@@ -64,9 +74,9 @@ export default function OverdueTab({
           臺北捷運置物櫃逾期與代保管法規處置規範：
         </strong>
         <p style={{ margin: 0, fontSize: '13px', color: 'var(--text)', lineHeight: '1.6' }}>
-          1. 依臺北捷運置物櫃使用規章：存放逾 24 小時未取者，管理單位得會同站務員將物品移出保管，櫃位立即釋出供他人預約。<br />
-          2. 移出保管之物品自移出日起由捷運公司代為保管最多 <strong>30 天</strong>，每日加收保管費 <strong>NT$ 100</strong>。<br />
-          3. 移出保管逾 30 天仍未領回者，捷運公司將依法公告並依民法及大眾捷運法移送銷毀或拍賣處分。
+          1. 依臺北捷運置物櫃使用規章：存放逾 {threshold} 小時未取者，管理單位得會同站務員將物品移出保管，櫃位立即釋出供他人預約。<br />
+          2. 移出保管之物品自移出日起由捷運公司代為保管最多 <strong>{maxDays} 天</strong>，每日加收保管費 <strong>NT$ {feePerDay}</strong>（不滿一天以一天計）。<br />
+          3. 移出保管逾 {maxDays} 天仍未領回者，捷運公司將依法公告並依民法及大眾捷運法移送銷毀或拍賣處分。
         </p>
       </div>
 
@@ -83,7 +93,7 @@ export default function OverdueTab({
             className={activeSubTab === 'alerts' ? 'btn-primary-admin' : 'btn-secondary-admin'}
             onClick={() => setActiveSubTab('alerts')}
           >
-            逾24小時待移出櫃位 ({overdueLockers.length} 格待處置)
+            逾 {threshold} 小時待移出櫃位 ({overdueLockers.length} 格待處置)
           </button>
         </div>
       </div>
@@ -202,13 +212,13 @@ export default function OverdueTab({
         <div className="admin-card">
           <div className="admin-card-header">
             <h2 className="admin-card-title" style={{ color: '#dc3545' }}>
-              <span>逾 24 小時未取櫃位清單（待站務人員執行開櫃移出）</span>
+              <span>逾 {threshold} 小時未取櫃位清單（待站務人員執行開櫃移出）</span>
             </h2>
           </div>
 
           {overdueLockers.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px', color: '#28a745' }}>
-              目前全線置物櫃均無逾期 24 小時之櫃位，營運正常。
+              目前全線置物櫃均無寄放逾 {threshold} 小時之櫃位，營運正常。
             </div>
           ) : (
             <div className="admin-table-wrapper">
@@ -243,7 +253,7 @@ export default function OverdueTab({
                       <td style={{ fontFamily: 'monospace' }}>{locker.orderNo || '無'}</td>
                       <td>
                         <span className="admin-tag tag-overdue">
-                          逾期存放達 {locker.overdueHours || 24} 小時
+                          已寄放 {locker.storedHours} 小時（逾期 {locker.overdueHours} 小時）
                         </span>
                       </td>
                       <td>
@@ -281,7 +291,7 @@ export default function OverdueTab({
 
             <div className="modal-body">
               <div style={{ padding: '10px 12px', backgroundColor: 'rgba(220, 53, 69, 0.08)', borderRadius: '8px', borderLeft: '4px solid #dc3545', fontSize: '13px' }}>
-                依北捷規定，逾24小時未取櫃位開櫃移出時，應黏貼封條並詳細登載物品特徵及會同人姓名。
+                依北捷規定，逾 {threshold} 小時未取櫃位開櫃移出時，應黏貼封條並詳細登載物品特徵及會同人姓名。
               </div>
 
               <div className="modal-field">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 export default function SettingsTab({ settings, onSaveSettings, showToast }) {
   const [formData, setFormData] = useState({ ...settings })
@@ -10,10 +10,14 @@ export default function SettingsTab({ settings, onSaveSettings, showToast }) {
     }))
   }
 
-  const handleSubmit = (e) => {
+  // 存到後端（價格、付款保留時間、單次上限會影響之後的新訂單；範圍不對時後端會回錯誤訊息）
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    onSaveSettings(formData)
-    showToast('系統營運參數與費率規則已成功儲存並同步至全站！')
+    const saved = await onSaveSettings(formData)
+    if (saved) {
+      setFormData({ ...saved })
+      showToast('系統營運參數與費率規則已儲存，之後的新訂單會照新設定計算！')
+    }
   }
 
   return (
@@ -91,12 +95,27 @@ export default function SettingsTab({ settings, onSaveSettings, showToast }) {
                   <input
                     type="number"
                     min="1"
-                    max="48"
+                    max="24"
                     value={formData.maxBookingHours}
                     onChange={(e) => handleChange('maxBookingHours', Number(e.target.value))}
                     required
                   />
                   <span>小時 (捷運官方規定上限 24H)</span>
+                </div>
+              </div>
+
+              <div className="modal-field">
+                <label>下單後付款保留時間 (分鐘)</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="number"
+                    min="1"
+                    max="60"
+                    value={formData.paymentHoldMinutes}
+                    onChange={(e) => handleChange('paymentHoldMinutes', Number(e.target.value))}
+                    required
+                  />
+                  <span>分鐘內沒付款，訂單自動失效並釋出櫃位</span>
                 </div>
               </div>
 
@@ -129,6 +148,10 @@ export default function SettingsTab({ settings, onSaveSettings, showToast }) {
                   <span>小時前發送簡訊與 APP 推播</span>
                 </div>
               </div>
+
+              <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)' }}>
+                ※ 免費取消與簡訊通知目前只儲存設定值，系統還沒有串接退款與簡訊服務。
+              </p>
             </div>
           </div>
         </div>

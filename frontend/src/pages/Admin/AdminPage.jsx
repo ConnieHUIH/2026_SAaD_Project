@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import ThemeToggle from '../../components/ui/ThemeToggle'
 import UserProfile from '../../components/ui/UserProfile'
@@ -10,32 +10,46 @@ import UsersTab from './components/UsersTab'
 import SettingsTab from './components/SettingsTab'
 import { STORES } from '../../data/stores'
 import { getAvailable, getTotal, getStatus, getLargeAvailable, getSmallAvailable, LEVELS } from '../../utils/lockers'
-import {
-  INITIAL_STATIONS,
-  INITIAL_LOCKERS,
-  INITIAL_ORDERS,
-  INITIAL_OVERDUE_STORAGE,
-  INITIAL_USERS,
-  INITIAL_SETTINGS,
-} from './mockData'
+import { apiRequest, checkLogin } from '../../utils/auth'
 import './AdminPage.css'
+
+// 資料每 30 秒自動更新一次（逾時、取件等狀態會隨時間改變）
+const REFRESH_MS = 30 * 1000
+
+// 一次抓齊後台需要的資料（全部都要管理者帳號，見 backend/admin.py）
+async function loadAdminData() {
+  const paths = {
+    stations: '/api/stations',
+    lockers: '/api/admin/lockers',
+    orders: '/api/admin/orders',
+    storage: '/api/admin/storage',
+    users: '/api/admin/users',
+    settings: '/api/admin/settings',
+    logs: '/api/admin/logs?limit=30',
+  }
+  const keys = Object.keys(paths)
+  const results = await Promise.all(keys.map((k) => apiRequest(paths[k])))
+  const failed = results.find((r) => !r.ok)
+  if (failed) return { ok: false, status: failed.status, message: failed.message }
+  return { ok: true, data: Object.fromEntries(keys.map((k, i) => [k, results[i].data])) }
+}
 
 export default function AdminPage() {
   const navigate = useNavigate()
+
+  // 權限：checking 確認中 / denied 不是管理者 / ok
+  const [access, setAccess] = useState('checking')
+  const [admin, setAdmin] = useState(null)
 
   // 預設頁籤為「櫃位監控」工作台
   const [activeTab, setActiveTab] = useState('lockers')
   const [selectedStation, setSelectedStation] = useState('all')
 
-  // 站點資料：以 STORES 為基準
-  const [stores, setStores] = useState(STORES)
-
-  // 業務資料狀態
-  const [lockers, setLockers] = useState(INITIAL_LOCKERS)
-  const [orders, setOrders] = useState(INITIAL_ORDERS)
-  const [overdueItems, setOverdueItems] = useState(INITIAL_OVERDUE_STORAGE)
-  const [users, setUsers] = useState(INITIAL_USERS)
-  const [settings, setSettings] = useState(INITIAL_SETTINGS)
+  // 後端資料（載入前 data 是 null）
+  const [data, setData] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0) // 加 1 就重新抓一次
+  const reload = () => setReloadKey((k) => k + 1)
 
   // Toast 訊息提示
   const [toastMessage, setToastMessage] = useState('')
@@ -47,179 +61,134 @@ export default function AdminPage() {
     }, 3500)
   }
 
-  // 嘗試從後端 API 取得真實車站資訊（若後端啟動時）
+  // 1. 確認是管理者：沒登入帶去登入頁（登入後回到這裡），不是管理者顯示沒有權限
   useEffect(() => {
-    fetch('/api/stations')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json()
-      })
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setStores(data)
-        }
-      })
-      .catch(() => {
-        // 連不上時沿用 STORES
-      })
-  }, [])
+    let alive = true
+    checkLogin().then((user) => {
+      if (!alive) return
+      if (!user) {
+        navigate('/login', { replace: true, state: { from: '/admin' } })
+      } else if (user.role !== 'admin') {
+        setAccess('denied')
+      } else {
+        setAdmin(user)
+        setAccess('ok')
+      }
+    })
+    return () => { alive = false }
+  }, [navigate])
+
+  // 2. 載入資料，之後每 30 秒更新
+  useEffect(() => {
+    if (access !== 'ok') return
+    let alive = true
+    loadAdminData().then((res) => {
+      if (!alive) return
+      if (res.ok) {
+        setData(res.data)
+        setLoadError('')
+      } else if (res.status === 401) {
+        navigate('/login', { replace: true, state: { from: '/admin' } })
+      } else if (res.status === 403) {
+        setAccess('denied')
+      } else {
+        setLoadError(res.message)
+      }
+    })
+    return () => { alive = false }
+  }, [access, reloadKey, navigate])
+
+  useEffect(() => {
+    if (access !== 'ok') return
+    const timer = setInterval(() => setReloadKey((k) => k + 1), REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [access])
+
+  // 呼叫會改資料的 API：成功就重新整理並回傳 true；失敗顯示後端的錯誤訊息並回傳 false
+  const act = async (path, method, body) => {
+    const res = await apiRequest(path, { method, body })
+    if (!res.ok) {
+      showToast(res.message)
+      return false
+    }
+    reload()
+    return res.data || true
+  }
+
+  const stores = data?.stations?.length ? data.stations : STORES
+  const lockers = data?.lockers || []
+  const orders = data?.orders || []
+  const overdueItems = data?.storage || []
+  const users = data?.users || []
+  const settings = data?.settings || null
+  const logs = data?.logs || []
 
   // 櫃位維護切換
   const handleToggleMaintenance = (lockerId) => {
-    setLockers((prev) =>
-      prev.map((l) => {
-        if (l.id === lockerId) {
-          const nextStatus = l.status === 'maintenance' ? 'available' : 'maintenance'
-          return {
-            ...l,
-            status: nextStatus,
-            note: nextStatus === 'maintenance' ? '站務管理員手動標記維修' : null,
-          }
-        }
-        return l
-      })
-    )
+    const locker = lockers.find((l) => l.id === lockerId)
+    return act(`/api/admin/lockers/${lockerId}/maintenance`, 'POST', {
+      maintenance: locker?.status !== 'maintenance',
+    })
   }
 
-  // 緊急開櫃
-  const handleEmergencyUnlock = (lockerId, reason, operatorName) => {
-    console.info(`[緊急開櫃稽核] 置物櫃 ID: ${lockerId}, 原因: ${reason}, 站務員: ${operatorName}`)
-  }
+  // 緊急開櫃（系統沒有接真的櫃子，後端只記在操作紀錄）
+  const handleEmergencyUnlock = (lockerId, reason, operatorName) =>
+    act(`/api/admin/lockers/${lockerId}/emergency-unlock`, 'POST', { reason, operatorName })
 
-  // 執行移出保管處置（依北捷官方規章建立封條編號、代保管30天紀錄）
-  const handleExecuteMoveToStorage = ({ locker, sealNo, itemDesc, inspectorName }) => {
-    const d = new Date()
-    const pad = (n) => String(n).padStart(2, '0')
-    const nowStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-
-    const newStorageId = `MRT-STG-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${Math.floor(10 + Math.random() * 90)}`
-
-    const newStorageItem = {
-      storageId: newStorageId,
-      orderNo: locker.orderNo || `AUTO-MV-${locker.code}`,
-      userName: locker.currentUser || '現場顧客',
-      phone: locker.userPhone || '無電話紀錄',
-      stationName: stores.find((s) => s.id === locker.stationId)?.name || '台北車站',
-      zone: locker.zone || '主區',
-      lockerCode: locker.code,
-      size: locker.size,
-      movedAt: nowStr,
-      sealNo: sealNo || `SEAL-${Math.floor(10000 + Math.random() * 90000)}`,
-      itemDescription: itemDesc || '行李與寄存物品',
-      daysStored: 0,
-      maxDays: 30,
-      storageFeePerDay: settings.storageFeePerDay || 100,
-      totalStorageFee: 0,
-      originalExtraFee: (locker.overdueHours || 24) * 20,
-      status: 'stored',
+  // 移出保管：後端建立保管案號、訂單改為移出保管、櫃位釋出
+  const handleExecuteMoveToStorage = ({ locker, sealNo, itemDesc, inspectorName }) =>
+    act(`/api/admin/lockers/${locker.id}/move-to-storage`, 'POST', {
+      sealNo,
+      itemDescription: itemDesc,
       inspectorName,
-    }
-
-    // 1. 保管清單新增
-    setOverdueItems((prev) => [newStorageItem, ...prev])
-
-    // 2. 櫃位重設為可用
-    setLockers((prev) =>
-      prev.map((l) => {
-        if (l.id === locker.id) {
-          return {
-            ...l,
-            status: 'available',
-            currentUser: null,
-            userPhone: null,
-            orderNo: null,
-            startTime: null,
-            endTime: null,
-            accessCode: null,
-            overdueHours: 0,
-            note: `物品已於 ${nowStr} 由站務人員移出保管 (單號 ${newStorageId})`,
-          }
-        }
-        return l
-      })
-    )
-
-    // 3. 關聯訂單改為 moved
-    if (locker.orderNo) {
-      setOrders((prev) =>
-        prev.map((o) => {
-          if (o.orderNo === locker.orderNo) {
-            return { ...o, status: 'moved', note: `物品逾24H移出保管，封條號 ${newStorageItem.sealNo}` }
-          }
-          return o
-        })
-      )
-    }
-  }
+    })
 
   // 取消訂單並釋出櫃位
-  const handleCancelOrder = (orderNo) => {
-    const targetOrder = orders.find((o) => o.orderNo === orderNo)
-    setOrders((prev) =>
-      prev.map((o) => (o.orderNo === orderNo ? { ...o, status: 'cancelled' } : o))
-    )
-    if (targetOrder && targetOrder.lockerCode) {
-      setLockers((prev) =>
-        prev.map((l) => {
-          if (l.code === targetOrder.lockerCode && l.stationId === targetOrder.stationId) {
-            return {
-              ...l,
-              status: 'available',
-              currentUser: null,
-              userPhone: null,
-              orderNo: null,
-            }
-          }
-          return l
-        })
-      )
-    }
-  }
+  const handleCancelOrder = (orderNo) => act(`/api/admin/orders/${orderNo}/cancel`, 'POST')
 
   // 旅客領回保管品結案
-  const handleProcessClaim = (storageId, remark) => {
-    setOverdueItems((prev) =>
-      prev.map((item) =>
-        item.storageId === storageId
-          ? { ...item, status: 'claimed', claimedBy: remark }
-          : item
-      )
-    )
-  }
+  const handleProcessClaim = (storageId, remark) =>
+    act(`/api/admin/storage/${storageId}/claim`, 'POST', { remark })
 
-  // 會員權限切換
+  // 會員權限切換（不能改自己、至少保留一位管理者：後端會擋）
   const handleToggleRole = (userId) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === userId) {
-          return { ...u, role: u.role === 'admin' ? 'user' : 'admin' }
-        }
-        return u
-      })
-    )
+    const user = users.find((u) => u.id === userId)
+    return act(`/api/admin/users/${userId}`, 'PATCH', { role: user?.role === 'admin' ? 'user' : 'admin' })
   }
 
-  // 會員狀態切換
+  // 會員停權／恢復
   const handleToggleStatus = (userId) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === userId) {
-          return { ...u, status: u.status === 'active' ? 'warning' : 'active' }
-        }
-        return u
-      })
-    )
+    const user = users.find((u) => u.id === userId)
+    return act(`/api/admin/users/${userId}`, 'PATCH', {
+      status: user?.status === 'active' ? 'suspended' : 'active',
+    })
   }
 
   // 儲存設定
-  const handleSaveSettings = (newSettings) => {
-    setSettings(newSettings)
-  }
+  const handleSaveSettings = (newSettings) => act('/api/admin/settings', 'PUT', newSettings)
 
-  // 待處置逾期櫃數量與維修數量
-  const overdueCount = lockers.filter((l) => l.status === 'overdue' || (l.overdueHours && l.overdueHours >= 24)).length
+  // 可以移出保管的櫃位數與維修數量
+  const overdueCount = lockers.filter((l) => l.canMoveToStorage).length
   const maintenanceCount = lockers.filter((l) => l.status === 'maintenance').length
   const activeOrderCount = orders.filter((o) => o.status === 'in_use' || o.status === 'paid').length
+
+  if (access !== 'ok') {
+    return (
+      <div className="admin-page">
+        <main style={{ maxWidth: '480px', margin: '120px auto', padding: '0 20px', textAlign: 'center' }}>
+          {access === 'checking' ? (
+            <p>確認管理者權限中…</p>
+          ) : (
+            <div className="admin-card" style={{ alignItems: 'center', gap: '16px' }}>
+              <h2 style={{ margin: 0 }}>沒有權限</h2>
+              <p style={{ margin: 0, color: 'var(--text-muted)' }}>管理者後台只有管理者帳號可以進入。</p>
+              <button className="btn-primary-admin" onClick={() => navigate('/')}>返回首頁</button>
+            </div>
+          )}
+        </main>
+      </div>
+    )
+  }
 
   const legendRows = [
     { level: 0, text: '空位充裕 (剩餘 >50%)' },
@@ -347,18 +316,26 @@ export default function AdminPage() {
             <strong>系統狀態</strong>
             <div style={{ fontSize: '13px', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#28a745' }}></span>
-                <span>系統連線：正常運作中</span>
+                <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: loadError ? '#dc3545' : '#28a745' }}></span>
+                <span>系統連線：{loadError ? '連線異常' : '正常運作中'}</span>
               </div>
-              <div>身分權限：捷運系統管理員</div>
-              <div>同步頻率：即時輪詢</div>
+              <div>登入管理者：{admin?.name}（{admin?.email}）</div>
+              <div>同步頻率：每 30 秒自動更新</div>
             </div>
           </div>
         </aside>
 
         {/* 中間欄：主要管理工作台（替代地圖區域） */}
         <section className="admin-center-view">
-          {activeTab === 'lockers' && (
+          {loadError && (
+            <div className="admin-card" style={{ borderColor: '#dc3545', color: '#dc3545' }}>
+              無法載入後台資料：{loadError}
+              <button className="btn-secondary-admin" style={{ alignSelf: 'flex-start' }} onClick={reload}>重新載入</button>
+            </div>
+          )}
+          {!data && !loadError && <div className="admin-card">載入後台資料中…</div>}
+
+          {data && activeTab === 'lockers' && (
             <LockersTab
               stations={stores}
               lockers={lockers}
@@ -367,34 +344,36 @@ export default function AdminPage() {
               onToggleMaintenance={handleToggleMaintenance}
               onEmergencyUnlock={handleEmergencyUnlock}
               onMoveToStorage={() => setActiveTab('overdue')}
+              settings={settings}
               showToast={showToast}
             />
           )}
 
-          {activeTab === 'dashboard' && (
+          {data && activeTab === 'dashboard' && (
             <DashboardTab
               stations={stores}
               lockers={lockers}
               orders={orders}
               overdueItems={overdueItems}
+              logs={logs}
+              settings={settings}
               selectedStation={selectedStation}
               onNavigateTab={setActiveTab}
             />
           )}
 
-          {activeTab === 'orders' && (
+          {data && activeTab === 'orders' && (
             <OrdersTab
               stations={stores}
               orders={orders}
               selectedStation={selectedStation}
               onStationChange={setSelectedStation}
               onCancelOrder={handleCancelOrder}
-              onMoveToStorageFromOrder={() => setActiveTab('overdue')}
               showToast={showToast}
             />
           )}
 
-          {activeTab === 'overdue' && (
+          {data && activeTab === 'overdue' && (
             <OverdueTab
               overdueItems={overdueItems}
               lockers={lockers}
@@ -402,20 +381,22 @@ export default function AdminPage() {
               selectedStation={selectedStation}
               onProcessClaim={handleProcessClaim}
               onExecuteMoveToStorage={handleExecuteMoveToStorage}
+              settings={settings}
               showToast={showToast}
             />
           )}
 
-          {activeTab === 'users' && (
+          {data && activeTab === 'users' && (
             <UsersTab
               users={users}
+              currentUserId={admin?.id}
               onToggleRole={handleToggleRole}
               onToggleStatus={handleToggleStatus}
               showToast={showToast}
             />
           )}
 
-          {activeTab === 'settings' && (
+          {data && activeTab === 'settings' && (
             <SettingsTab
               settings={settings}
               onSaveSettings={handleSaveSettings}

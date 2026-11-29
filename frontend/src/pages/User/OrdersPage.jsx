@@ -189,6 +189,11 @@ function OrderCard({ order, now, confirming, busy, onAskCancel, onKeep, onCancel
 
       <dl className="order-details">
         <div>
+          <dt>編號</dt>
+          {/* 隨機碼編號(例如 SAAD-20261123-K7Q2M9),點一下就能整串選取複製 */}
+          <dd className="order-no">{order.orderNo}</dd>
+        </div>
+        <div>
           <dt>時段</dt>
           <dd>{formatRange(order.start, order.end)}</dd>
         </div>

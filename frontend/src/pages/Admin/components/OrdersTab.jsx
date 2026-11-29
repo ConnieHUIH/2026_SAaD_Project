@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 export default function OrdersTab({
   stations,
@@ -6,7 +6,6 @@ export default function OrdersTab({
   selectedStation,
   onStationChange,
   onCancelOrder,
-  onMoveToStorageFromOrder,
   showToast,
 }) {
   const [searchTerm, setSearchTerm] = useState('')
@@ -43,6 +42,10 @@ export default function OrdersTab({
         return <span className="admin-tag tag-paid">待付款保留</span>
       case 'cancelled':
         return <span className="admin-tag tag-maintenance">已取消</span>
+      case 'expired':
+        return <span className="admin-tag tag-maintenance">逾時未付款</span>
+      case 'missed':
+        return <span className="admin-tag tag-maintenance">逾期未使用</span>
       default:
         return <span className="admin-tag">{status}</span>
     }
@@ -64,11 +67,12 @@ export default function OrdersTab({
     }
   }
 
-  const handleCancel = (order) => {
+  const handleCancel = async (order) => {
     if (window.confirm(`確定要取消訂單【${order.orderNo}】並釋出櫃位嗎？`)) {
-      onCancelOrder(order.orderNo)
-      showToast(`訂單【${order.orderNo}】已成功取消並釋出櫃位！`)
-      setSelectedOrder(null)
+      if (await onCancelOrder(order.orderNo)) {
+        showToast(`訂單【${order.orderNo}】已成功取消並釋出櫃位！`)
+        setSelectedOrder(null)
+      }
     }
   }
 

@@ -5,6 +5,7 @@ import StepBar from '../../components/ui/StepBar'
 import WarningIcon from '../../components/ui/ReceiptPage/WarningIcon'
 import PaymentModal from '../../components/ui/ReceiptPage/PaymentModal'
 import PaymentTimer from '../../components/ui/PaymentTimer'
+import { authHeader } from '../../utils/auth'
 import './ReceiptPage.css'
 
 const PAY_CODE = {
@@ -24,7 +25,8 @@ export default function ReceiptPage() {
   const [isProcessing, setIsProcessing] = useState(false)
 
   const [deadline] = useState(() =>
-    order?.expiresAt ? new Date(order.expiresAt).getTime() : Date.now() + 10 * 60 * 1000
+    // 付款期限以後端的 holdExpiresAt 為準(保留時間可以在管理者後台調整);從預約查看回來付款時也會接著倒數
+    order?.holdExpiresAt ? new Date(order.holdExpiresAt).getTime() : Date.now() + 10 * 60 * 1000
   )
   const [secondsLeft, setSecondsLeft] = useState(() =>
     Math.max(0, Math.floor((deadline - Date.now()) / 1000))
@@ -43,7 +45,7 @@ export default function ReceiptPage() {
 
       if (remaining === 0) {
         clearInterval(timer)
-        alert('付款逾時（超過 10 分鐘），系統已自動釋放該櫃位，請重新預約。')
+        alert('付款逾時，系統已自動釋放該櫃位，請重新預約。')
         navigate(-1)
       }
     }, 1000)
@@ -95,7 +97,8 @@ export default function ReceiptPage() {
     try {
       const res = await fetch(`/api/reservations/${order.orderNo}/pay`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // 後端只讓訂單本人付款,要帶登入憑證
+        headers: { 'Content-Type': 'application/json', ...authHeader() },
         body: JSON.stringify({ paymentMethod: PAY_CODE[selectedPay] })
       })
       const data = await res.json().catch(() => ({}))
