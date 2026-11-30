@@ -127,6 +127,8 @@ def effective_status(row, now):
         return "missed"
     if row["status"] == "pending_payment" and parse(row["hold_expires_at"]) <= now:
         return "expired"
+    if row["status"] == "in_use" and parse(row["end_time"]) <= now:
+        return "overdued"    
     return row["status"]
 
 
@@ -135,7 +137,7 @@ def to_detail(row):
     start, end = parse(row["start_time"]), parse(row["end_time"])
     now = now_dt()
     status = effective_status(row, now)
-    show_code = status in ("paid", "in_use")   # 密碼只在可以開櫃時回傳
+    show_code = status in ("paid", "in_use", "overdued")   # 密碼只在可以開櫃時回傳
     return {
         "orderNo": row["order_no"],
         "status": status,

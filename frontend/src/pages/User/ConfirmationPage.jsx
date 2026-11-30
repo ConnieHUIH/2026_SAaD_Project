@@ -5,12 +5,14 @@ import StepBar from '../../components/ui/StepBar'
 import QRCodeDemo from '../../components/ui/ReceiptPage/QRCodeDemo'
 import './ConfirmationPage.css'
 import { getPublicOrigin } from '../../utils/publicOrigin'
-import { apiRequest } from '../../utils/auth'   // 輪詢要用
+import { apiRequest } from '../../utils/auth'
+
+const FINAL_STATUSES = ['completed', 'cancelled', 'expired', 'missed', 'moved']
 
 export default function ConfirmationPage() {
   const navigate = useNavigate()
   const { state } = useLocation()
-  
+
   const [order, setOrder] = useState(state?.order || null)
   const payMethod = state?.payMethod || '悠遊付'
 
@@ -24,13 +26,18 @@ export default function ConfirmationPage() {
     return () => clearInterval(t)
   }, [])
 
-  //輪巡
+  // 輪詢（非終態每 3 秒更新一次）
   useEffect(() => {
-    if (!order || ['completed', 'cancelled', 'expired', 'missed'].includes(order.status)) return
+    if (!order || FINAL_STATUSES.includes(order.status)) return
     const t = setInterval(async () => {
       if (document.hidden) return
       const res = await apiRequest(`/api/reservations/${order.orderNo}`)
-      if (res.ok && res.data.status !== order.status) setOrder(res.data)
+      if (
+        res.ok &&
+        (res.data.status !== order.status || res.data.extraAmount !== order.extraAmount)
+      ) {
+        setOrder(res.data)
+      }
     }, 3000)
     return () => clearInterval(t)
   }, [order])
@@ -47,15 +54,13 @@ export default function ConfirmationPage() {
     )
   }
 
-  // 與 ReceiptPage 保持一致的格式化邏輯
   const fmt = (s) => s.replace('T', ' ').slice(0, 16)
   const sizeLabel = order.locker.size === 'large' ? 'L' : 'S'
   const mode = order.billableHours >= 24 ? '日租' : '小時制'
-  const endMs = new Date(order.end).getTime()
+  const isFinal = FINAL_STATUSES.includes(order.status)
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
-      
       {/* 1. 頂部導覽列 */}
       <InnerPageTopBar />
 
@@ -64,13 +69,10 @@ export default function ConfirmationPage() {
 
       {/* 3. 中間預約成功主卡片 */}
       <main style={{ maxWidth: '520px', margin: '40px auto', padding: '0 20px 60px' }}>
-        <div className='confirm-modal'>
-          
+        <div className="confirm-modal">
           {/* 頂部狀態標題區 */}
-          <div className='confirm-header'>
-            <div className='confirm-icon'>
-              ✓
-            </div>
+          <div className="confirm-header">
+            <div className="confirm-icon">✓</div>
             <div style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '4px' }}>
               {order.status === 'paid' ? '預約成功！' : order.statusText}
             </div>
@@ -81,16 +83,17 @@ export default function ConfirmationPage() {
 
           {/* 內容區 */}
           <div style={{ padding: '24px' }}>
-
             {/* 現場開箱憑證區 */}
-            <div style={{
-              backgroundColor: 'var(--map-bg, #f8f9fa)',
-              border: '1.5px solid #7da6c3',
-              borderRadius: '12px',
-              padding: '20px',
-              textAlign: 'center',
-              marginBottom: '24px'
-            }}>
+            <div
+              style={{
+                backgroundColor: 'var(--map-bg, #f8f9fa)',
+                border: '1.5px solid #7da6c3',
+                borderRadius: '12px',
+                padding: '20px',
+                textAlign: 'center',
+                marginBottom: '24px',
+              }}
+            >
               <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#7da6c3', marginBottom: '12px' }}>
                 現場開關櫃 QR Code 憑證
               </div>
@@ -99,11 +102,13 @@ export default function ConfirmationPage() {
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
                 {order.accessCode ? (
                   <QRCodeDemo
-                    value={`${getPublicOrigin()}/locker-open?orderNo=${encodeURIComponent(order.orderNo)}&code=${encodeURIComponent(order.accessCode)}`} 
-                    isExpired={['completed', 'cancelled', 'expired'].includes(order.status) || now > endMs}
+                    value={`${getPublicOrigin()}/locker-open?orderNo=${encodeURIComponent(order.orderNo)}&code=${encodeURIComponent(order.accessCode)}`}
+                    isExpired={isFinal}
                     isInactive={now < new Date(order.start).getTime()}
                     inactiveText={`${order.start.replace('T', ' ').slice(0, 16)}\n生效`}
                   />
+                ) : isFinal ? (
+                  <p style={{ color: 'var(--text-muted)' }}>已失效</p>
                 ) : (
                   <p style={{ color: 'var(--text-muted)' }}>付款後產生</p>
                 )}
@@ -112,13 +117,15 @@ export default function ConfirmationPage() {
               <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '4px' }}>
                 現場開關櫃密碼
               </div>
-              <div style={{
-                fontSize: '22px',
-                fontWeight: 'bold',
-                letterSpacing: '4px',
-                color: 'var(--text)'
-              }}>
-                {order.accessCode ?? '付款後產生'}
+              <div
+                style={{
+                  fontSize: order.accessCode ? '22px' : '15px',
+                  fontWeight: 'bold',
+                  letterSpacing: order.accessCode ? '4px' : 'normal',
+                  color: order.accessCode ? 'var(--text)' : 'var(--text-muted)',
+                }}
+              >
+                {order.accessCode ? order.accessCode : isFinal ? '已失效' : '付款後產生'}
               </div>
             </div>
 
@@ -144,15 +151,19 @@ export default function ConfirmationPage() {
                 <span style={{ color: 'var(--text-muted)' }}>結束</span>
                 <span>{fmt(order.end)}</span>
               </div>
-              <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                paddingTop: '12px',
-                borderTop: '1px solid var(--border)',
-                fontSize: '15px'
-              }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  paddingTop: '12px',
+                  borderTop: '1px solid var(--border)',
+                  fontSize: '15px',
+                }}
+              >
                 <span style={{ color: 'var(--text-muted)' }}>授權金額 ({payMethod})</span>
-                <span style={{ fontWeight: 'bold', color: '#7da6c3', fontSize: '16px' }}>${order.amount}</span>
+                <span style={{ fontWeight: 'bold', color: '#7da6c3', fontSize: '16px' }}>
+                  ${(order.amount || 0) + (order.extraAmount || 0)}
+                </span>
               </div>
             </div>
 
@@ -175,14 +186,13 @@ export default function ConfirmationPage() {
 
             {/* 底部操作按鈕群 */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <button className='check-rent-btn' onClick={() => navigate('/orders')}>
+              <button className="check-rent-btn" onClick={() => navigate('/orders')}>
                 查看我的預約訂單
               </button>
-              <button className='back-home-btn' onClick={() => navigate('/')}>
+              <button className="back-home-btn" onClick={() => navigate('/')}>
                 返回首頁
               </button>
             </div>
-
           </div>
         </div>
       </main>

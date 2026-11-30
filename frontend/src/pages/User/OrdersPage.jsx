@@ -8,7 +8,7 @@ import './OrdersPage.css'
 
 // 「進行中」分頁包含的狀態,其他都算歷史紀錄
 // (已付款但時段結束都沒來用的訂單,後端會回傳 missed「逾期未使用」,自動歸到歷史紀錄)
-const ACTIVE_STATUSES = ['pending_payment', 'paid', 'in_use']
+const ACTIVE_STATUSES = ['pending_payment', 'paid', 'in_use', 'overdued']
 
 const REFRESH_MS = 30 * 1000 // 每 30 秒重新整理一次
 
@@ -22,6 +22,7 @@ const STATUS_COLORS = {
   cancelled: '#adb5bd',
   expired: '#adb5bd',
   missed: '#adb5bd',
+  overdued: '#9b1cea'
 }
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
