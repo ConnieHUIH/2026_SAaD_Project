@@ -9,6 +9,7 @@ import './ConfirmationPage.css'
 const PAY_LABEL = {
   linePay: 'LINE Pay',
   easyWallet: '悠遊付 EasyWallet',
+  jkoPay: '街口支付',
   taiwanPay: '台灣 Pay',
   wechatPay: '微信支付',
   alipay: '支付寶',

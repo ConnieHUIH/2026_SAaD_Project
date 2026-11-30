@@ -85,7 +85,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 300px;
+  grid-template-columns: 240px minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -874,9 +874,6 @@
 @media (max-width: 1024px) {
   .admin-main-grid {
     grid-template-columns: 220px minmax(0, 1fr);
-  }
-  .admin-stations-col {
-    display: none;
   }
 }
 

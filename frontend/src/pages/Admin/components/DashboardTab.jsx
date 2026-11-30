@@ -1,3 +1,12 @@
+import { useState } from 'react'
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+} from 'recharts'
+
 // 操作紀錄（admin_logs）的動作名稱
 const ACTION_TEXT = {
   locker_maintenance_on: '設為維修中',
@@ -17,6 +26,22 @@ const todayString = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+const calcRate = (part, total) => (total > 0 ? Math.round((part / total) * 1000) / 10 : 0)
+
+// 逾期分類：涵蓋「逾期未使用」（missed / expired）與「逾時未取件」（overdue / moved）
+const isOverdueOrder = (status) =>
+  ['missed', 'expired', 'overdue', 'moved'].includes(status)
+
+// 進行中分類：已付款 + 使用中
+const isActiveOrder = (status) =>
+  ['paid', 'in_use'].includes(status)
+
+// 營收計算：排除取消與尚未付款
+const calcOrderRevenue = (o) => {
+  if (!o || o.status === 'cancelled' || o.status === 'pending_payment') return 0
+  return (o.amount || 0) + (o.extraAmount || 0)
+}
+
 export default function DashboardTab({
   stations,
   lockers,
@@ -26,6 +51,7 @@ export default function DashboardTab({
   selectedStation,
   onNavigateTab,
 }) {
+  const [selectedDate, setSelectedDate] = useState(todayString)
   const threshold = settings?.autoMoveThresholdHours ?? 24
 
   // 篩選站點資料（若有選定特定站點）
@@ -37,81 +63,38 @@ export default function DashboardTab({
     ? orders.filter((o) => o.stationId === selectedStation)
     : orders
 
-  // 統計數值計算
-  const totalLockers = activeLockers.length
-  const inUseCount = activeLockers.filter((l) => l.status === 'in_use').length
-  const paidCount = activeLockers.filter((l) => l.status === 'paid').length
-  const maintenanceCount = activeLockers.filter((l) => l.status === 'maintenance').length
-  const overdueCount = activeLockers.filter((l) => l.status === 'overdue').length
-  const movableCount = activeLockers.filter((l) => l.canMoveToStorage).length // 可以移出保管的
-  const availableCount = activeLockers.filter((l) => l.status === 'available').length
+  // 頂端 4 項訂單統計
+  const totalOrderCount = activeOrders.length
+  const usedCount = activeOrders.filter((o) => o.status === 'completed').length
+  const cancelledCount = activeOrders.filter((o) => o.status === 'cancelled').length
+  const overdueOrderCount = activeOrders.filter((o) => isOverdueOrder(o.status)).length
+  const inProgressOrderCount = activeOrders.filter((o) => isActiveOrder(o.status)).length
 
-  const occupancyRate = totalLockers > 0
-    ? Math.round(((inUseCount + paidCount) / totalLockers) * 100)
-    : 0
+  const usedRate = calcRate(usedCount, totalOrderCount)
+  const cancelledRate = calcRate(cancelledCount, totalOrderCount)
+  const overdueRate = calcRate(overdueOrderCount, totalOrderCount)
+  const inProgressRate = calcRate(inProgressOrderCount, totalOrderCount)
 
-  // 今日統計：今天建立的訂單（不含取消、逾時未付款）；營收只算已付款的
-  const today = todayString()
-  const todayOrders = activeOrders.filter(
-    (o) => (o.createdAt || '').startsWith(today) && o.status !== 'cancelled' && o.status !== 'expired'
-  )
-  const todayRevenue = todayOrders
-    .filter((o) => o.status !== 'pending_payment')
-    .reduce((sum, o) => sum + (o.amount || 0) + (o.extraAmount || 0), 0)
+  // 選定日期的服務數據（預設為今日）
+  const targetDate = selectedDate || todayString()
+  const dayOrders = activeOrders.filter((o) => (o.createdAt || '').startsWith(targetDate))
+  const dayUsedCount = dayOrders.filter((o) => o.status === 'completed').length
+  const dayCancelledCount = dayOrders.filter((o) => o.status === 'cancelled').length
+  const dayOverdueCount = dayOrders.filter((o) => isOverdueOrder(o.status)).length
+  const dayActiveCount = dayOrders.filter((o) => isActiveOrder(o.status)).length
 
-  // 正常履約率：已結束的訂單中，準時取件（沒有逾時費）的比例
-  const finishedOrders = activeOrders.filter((o) => ['completed', 'moved', 'missed'].includes(o.status))
-  const onTimeOrders = finishedOrders.filter((o) => o.status === 'completed' && !o.extraAmount)
-  const fulfilmentRate = finishedOrders.length
-    ? Math.round((onTimeOrders.length / finishedOrders.length) * 1000) / 10
-    : null
+  const donutData = [
+    { name: '使用數量', value: dayUsedCount, color: '#28a745' },
+    { name: '取消數量', value: dayCancelledCount, color: '#6c757d' },
+    { name: '逾期數量', value: dayOverdueCount, color: '#dc3545' },
+    { name: '進行數量', value: dayActiveCount, color: '#7da6c3' },
+  ]
+  const donutTotal = donutData.reduce((acc, item) => acc + item.value, 0)
+  const hasDonutData = donutTotal > 0
 
-  // 即時動態：可移出保管的櫃位（最上面），加上最近的付款、寄物、取件與管理者操作
-  const lockerById = Object.fromEntries(lockers.map((l) => [l.id, l]))
-  const targetLabel = (target) => {
-    const [kind, id] = (target || '').split(':')
-    if (kind === 'locker') {
-      const l = lockerById[Number(id)]
-      return l ? `${l.stationName} ${l.zone} ${l.code}` : target
-    }
-    if (kind === 'order') return `訂單 ${id}`
-    if (kind === 'storage') return `保管案號 ${id}`
-    if (kind === 'user') return '會員'
-    return '系統設定'
-  }
-  const alerts = activeLockers
-    .filter((l) => l.canMoveToStorage)
-    .map((l) => ({
-      key: `alert-${l.id}`,
-      color: '#dc3545',
-      at: l.endTime,
-      title: `${l.stationName} ${l.zone} ${l.code} 寄放已 ${l.storedHours} 小時未取`,
-      sub: `租用人：${l.currentUser || '未知'}，已符合移出保管資格。`,
-    }))
-  const events = []
-  activeOrders.forEach((o) => {
-    const place = `${o.stationName} ${o.zone} ${o.lockerCode}`
-    if (o.paidAt) {
-      events.push({ key: `paid-${o.orderNo}`, color: '#7da6c3', at: o.paidAt,
-        title: `${o.userName} 完成付款（${place}）`, sub: `訂單 ${o.orderNo}，NT$ ${o.amount}` })
-    }
-    if (o.depositedAt) {
-      events.push({ key: `in-${o.orderNo}`, color: '#28a745', at: o.depositedAt,
-        title: `${o.userName} 開櫃放入物品（${place}）`, sub: `預約至 ${o.endTime}` })
-    }
-    if (o.pickedUpAt && o.status === 'completed') {
-      events.push({ key: `out-${o.orderNo}`, color: '#6c757d', at: o.pickedUpAt,
-        title: `${o.userName} 取件完成（${place}）`,
-        sub: o.extraAmount ? `逾時加收 NT$ ${o.extraAmount}` : '準時取件' })
-    }
-  })
-  ;(logs || []).forEach((g, i) => {
-    events.push({ key: `log-${i}`, color: '#ffc107', at: (g.at || '').slice(0, 16),
-      title: `${g.admin || '管理者'} ${ACTION_TEXT[g.action] || g.action}（${targetLabel(g.target)}）`,
-      sub: g.detail || '' })
-  })
-  events.sort((a, b) => (b.at || '').localeCompare(a.at || ''))
-  const feed = [...alerts, ...events.slice(0, 8)]
+  // 營收情況：選定日期累計營收 vs 總累計營收
+  const dayRevenue = dayOrders.reduce((sum, o) => sum + calcOrderRevenue(o), 0)
+  const totalRevenue = activeOrders.reduce((sum, o) => sum + calcOrderRevenue(o), 0)
 
   // 各站使用率計算
   const stationStats = stations.map((st) => {
@@ -127,9 +110,82 @@ export default function DashboardTab({
     }
   })
 
+  const availableCount = activeLockers.filter((l) => l.status === 'available').length
+
+  // 警示與即時動態
+  const movableCount = activeLockers.filter((l) => l.canMoveToStorage).length
+
+  const lockerById = Object.fromEntries(lockers.map((l) => [l.id, l]))
+  const targetLabel = (target) => {
+    const [kind, id] = (target || '').split(':')
+    if (kind === 'locker') {
+      const l = lockerById[Number(id)]
+      return l ? `${l.stationName} ${l.zone} ${l.code}` : target
+    }
+    if (kind === 'order') return `訂單 ${id}`
+    if (kind === 'storage') return `保管案號 ${id}`
+    if (kind === 'user') return '會員'
+    return '系統設定'
+  }
+
+  const alerts = activeLockers
+    .filter((l) => l.canMoveToStorage)
+    .map((l) => ({
+      key: `alert-${l.id}`,
+      color: '#dc3545',
+      at: l.endTime,
+      title: `${l.stationName} ${l.zone} ${l.code} 寄放已 ${l.storedHours} 小時未取`,
+      sub: `租用人：${l.currentUser || '未知'}，已符合移出保管資格。`,
+    }))
+
+  const events = []
+  activeOrders.forEach((o) => {
+    const place = `${o.stationName} ${o.zone} ${o.lockerCode}`
+    if (o.paidAt) {
+      events.push({
+        key: `paid-${o.orderNo}`,
+        color: '#7da6c3',
+        at: o.paidAt,
+        title: `${o.userName} 完成付款（${place}）`,
+        sub: `訂單 ${o.orderNo}，NT$ ${o.amount}`,
+      })
+    }
+    if (o.depositedAt) {
+      events.push({
+        key: `in-${o.orderNo}`,
+        color: '#28a745',
+        at: o.depositedAt,
+        title: `${o.userName} 開櫃放入物品（${place}）`,
+        sub: `預約至 ${o.endTime}`,
+      })
+    }
+    if (o.pickedUpAt && o.status === 'completed') {
+      events.push({
+        key: `out-${o.orderNo}`,
+        color: '#6c757d',
+        at: o.pickedUpAt,
+        title: `${o.userName} 取件完成（${place}）`,
+        sub: o.extraAmount ? `逾時加收 NT$ ${o.extraAmount}` : '準時取件',
+      })
+    }
+  })
+
+  ;(logs || []).forEach((g, i) => {
+    events.push({
+      key: `log-${i}`,
+      color: '#ffc107',
+      at: (g.at || '').slice(0, 16),
+      title: `${g.admin || '管理者'} ${ACTION_TEXT[g.action] || g.action}（${targetLabel(g.target)}）`,
+      sub: g.detail || '',
+    })
+  })
+
+  events.sort((a, b) => (b.at || '').localeCompare(a.at || ''))
+  const feed = [...alerts, ...events.slice(0, 8)]
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* 異常警告橫幅 (若有逾期超過 24 小時的櫃位) */}
+      {/* 異常警告橫幅 */}
       {movableCount > 0 && (
         <div
           style={{
@@ -162,98 +218,260 @@ export default function DashboardTab({
         </div>
       )}
 
-      {/* 頂部 5 大關鍵 KPI 卡片 */}
-      <div className="kpi-grid">
-        {/* KPI 1 */}
+      {/* 頂端 4 張 KPI 卡片（由左至右） */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+          gap: '12px',
+        }}
+      >
         <div className="kpi-card">
           <div className="kpi-header">
-            <span className="kpi-title">總置物櫃數量</span>
-            <span className="kpi-tag" style={{ backgroundColor: 'rgba(125, 166, 195, 0.15)', color: '#7da6c3' }}>
-              在線總量
-            </span>
-          </div>
-          <div className="kpi-value-row">
-            <span className="kpi-value">{totalLockers}</span>
-            <span className="kpi-subtext">格</span>
-          </div>
-          <div className="kpi-footer">
-            <span>分佈於 {stations.length} 個捷運站點</span>
-          </div>
-        </div>
-
-        {/* KPI 2 */}
-        <div className="kpi-card">
-          <div className="kpi-header">
-            <span className="kpi-title">即時使用率</span>
+            <span className="kpi-title">總使用率&amp;數量</span>
             <span className="kpi-tag" style={{ backgroundColor: 'rgba(40, 167, 69, 0.15)', color: '#28a745' }}>
-              使用中
+              已完成取件
             </span>
           </div>
           <div className="kpi-value-row">
-            <span className="kpi-value">{occupancyRate}%</span>
-            <span className="kpi-subtext">{inUseCount + paidCount} 格佔用</span>
+            <span className="kpi-value" style={{ color: '#28a745' }}>{usedRate}%</span>
+            <span className="kpi-subtext">{usedCount} / {totalOrderCount} 筆</span>
           </div>
-          <div className="kpi-footer">
-            <span className="kpi-trend-up">空閒可租：{availableCount} 格</span>
-          </div>
+          <div className="kpi-footer">已完成取件 ÷ 訂單數</div>
         </div>
 
-        {/* KPI 3 */}
         <div className="kpi-card">
           <div className="kpi-header">
-            <span className="kpi-title">今日累計預約</span>
-            <span className="kpi-tag" style={{ backgroundColor: 'rgba(23, 162, 184, 0.15)', color: '#17a2b8' }}>
-              訂單數
+            <span className="kpi-title">總取消率&amp;數量</span>
+            <span className="kpi-tag" style={{ backgroundColor: 'rgba(108, 117, 125, 0.15)', color: '#6c757d' }}>
+              已取消
             </span>
           </div>
           <div className="kpi-value-row">
-            <span className="kpi-value">{todayOrders.length}</span>
-            <span className="kpi-subtext">筆訂單</span>
+            <span className="kpi-value" style={{ color: '#6c757d' }}>{cancelledRate}%</span>
+            <span className="kpi-subtext">{cancelledCount} / {totalOrderCount} 筆</span>
           </div>
-          <div className="kpi-footer">
-            <span>{fulfilmentRate === null ? '尚無已結束的訂單' : `正常履約率 ${fulfilmentRate}%`}</span>
-          </div>
+          <div className="kpi-footer">已取消 ÷ 訂單數</div>
         </div>
 
-        {/* KPI 4 */}
         <div className="kpi-card">
           <div className="kpi-header">
-            <span className="kpi-title">今日累計營收</span>
-            <span className="kpi-tag" style={{ backgroundColor: 'rgba(255, 193, 7, 0.15)', color: '#b06000' }}>
-              營收額
-            </span>
-          </div>
-          <div className="kpi-value-row">
-            <span className="kpi-value">NT$ {todayRevenue.toLocaleString()}</span>
-          </div>
-          <div className="kpi-footer">
-            <span>含逾時加收費用</span>
-          </div>
-        </div>
-
-        {/* KPI 5 */}
-        <div className="kpi-card">
-          <div className="kpi-header">
-            <span className="kpi-title">設備維修與異常</span>
+            <span className="kpi-title">總逾期率&amp;數量</span>
             <span className="kpi-tag" style={{ backgroundColor: 'rgba(220, 53, 69, 0.15)', color: '#dc3545' }}>
-              異常項目
+              逾期／逾時
             </span>
           </div>
           <div className="kpi-value-row">
-            <span className="kpi-value" style={{ color: maintenanceCount > 0 ? '#dc3545' : 'inherit' }}>
-              {maintenanceCount}
-            </span>
-            <span className="kpi-subtext">格維修中</span>
+            <span className="kpi-value" style={{ color: '#dc3545' }}>{overdueRate}%</span>
+            <span className="kpi-subtext">{overdueOrderCount} / {totalOrderCount} 筆</span>
           </div>
-          <div className="kpi-footer">
-            <span>逾期未取：{overdueCount} 格</span>
+          <div className="kpi-footer">(逾期未使用 + 逾時未取件) ÷ 訂單數</div>
+        </div>
+
+        <div className="kpi-card">
+          <div className="kpi-header">
+            <span className="kpi-title">總進行率&amp;數量</span>
+            <span className="kpi-tag" style={{ backgroundColor: 'rgba(125, 166, 195, 0.18)', color: '#7da6c3' }}>
+              進行中
+            </span>
+          </div>
+          <div className="kpi-value-row">
+            <span className="kpi-value">{inProgressRate}%</span>
+            <span className="kpi-subtext">{inProgressOrderCount} / {totalOrderCount} 筆</span>
+          </div>
+          <div className="kpi-footer">(已付款 + 使用中) ÷ 訂單數</div>
+        </div>
+      </div>
+
+      {/* 中段橫框：約 2/3 甜甜圈圖 + 約 1/3 營收情況 */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)',
+          gap: '16px',
+        }}
+      >
+        {/* 左側約 2/3：本日服務數據-訂單數量（含日期選擇器） */}
+        <div className="admin-card">
+          <div className="admin-card-header">
+            <h2 className="admin-card-title">本日服務數據-訂單數量</h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <input
+                type="date"
+                value={targetDate}
+                max={todayString()}
+                onChange={(e) => setSelectedDate(e.target.value || todayString())}
+                aria-label="選擇統計日期"
+                style={{
+                  height: '30px',
+                  padding: '0 8px',
+                  borderRadius: '6px',
+                  border: '1px solid var(--border)',
+                  backgroundColor: 'var(--bg)',
+                  color: 'var(--text)',
+                  fontSize: '12px',
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                }}
+              />
+              {targetDate !== todayString() && (
+                <button
+                  type="button"
+                  className="btn-secondary-admin"
+                  style={{ fontSize: '12px', padding: '4px 8px' }}
+                  onClick={() => setSelectedDate(todayString())}
+                >
+                  回今天
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(200px, 240px) minmax(0, 1fr)',
+              alignItems: 'center',
+              gap: '16px',
+              minHeight: '220px',
+            }}
+          >
+            {/* 甜甜圈圖 + 正中央數字 */}
+            <div style={{ position: 'relative', width: '100%', height: '210px' }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={hasDonutData ? donutData : [{ name: '尚無訂單', value: 1, color: '#e0e6ed' }]}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={58}
+                    outerRadius={82}
+                    paddingAngle={hasDonutData ? 2 : 0}
+                    stroke="none"
+                  >
+                    {(hasDonutData ? donutData : [{ color: '#e0e6ed' }]).map((entry, idx) => (
+                      <Cell key={`cell-${idx}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  {hasDonutData && (
+                    <Tooltip
+                      formatter={(val, name) => [`${val} 筆`, name]}
+                      contentStyle={{
+                        backgroundColor: 'var(--card-bg)',
+                        border: '1px solid var(--border)',
+                        borderRadius: '8px',
+                        color: 'var(--text)',
+                        fontSize: '13px',
+                      }}
+                    />
+                  )}
+                </PieChart>
+              </ResponsiveContainer>
+
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  pointerEvents: 'none',
+                }}
+              >
+                <span style={{ fontSize: '26px', fontWeight: 'bold', color: 'var(--text)', lineHeight: 1.1 }}>
+                  {dayOrders.length}
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  {targetDate === todayString() ? '今日訂單' : '當日訂單'}
+                </span>
+              </div>
+            </div>
+
+            {/* 4 項數量明細對照 */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+              {donutData.map((item) => (
+                <div
+                  key={item.name}
+                  style={{
+                    backgroundColor: 'var(--bg)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '8px',
+                    padding: '10px 12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: 'var(--text-muted)' }}>
+                    <span
+                      style={{
+                        width: '10px',
+                        height: '10px',
+                        borderRadius: '50%',
+                        backgroundColor: item.color,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{item.name}</span>
+                  </div>
+                  <div style={{ fontSize: '20px', fontWeight: 'bold', color: 'var(--text)' }}>
+                    {item.value} <span style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--text-muted)' }}>筆</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* 右側約 1/3：營收情況 */}
+        <div className="admin-card" style={{ justifyContent: 'space-between' }}>
+          <div className="admin-card-header">
+            <h2 className="admin-card-title">營收情況</h2>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>含逾時加收</span>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', margin: 'auto 0' }}>
+            <div
+              style={{
+                backgroundColor: 'var(--bg)',
+                border: '1px solid var(--border)',
+                borderRadius: '10px',
+                padding: '14px 16px',
+              }}
+            >
+              <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
+                本日累計營收{targetDate !== todayString() ? `（${targetDate}）` : ''}
+              </div>
+              <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#7da6c3' }}>
+                NT$ {dayRevenue.toLocaleString()}
+              </div>
+            </div>
+
+            <div
+              style={{
+                backgroundColor: 'var(--bg)',
+                border: '1px solid var(--border)',
+                borderRadius: '10px',
+                padding: '14px 16px',
+              }}
+            >
+              <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px' }}>
+                總累計營收
+              </div>
+              <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#28a745' }}>
+                NT$ {totalRevenue.toLocaleString()}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* 兩欄區塊：左側站點使用率，右側即時處置日誌 */}
+      {/* 下方兩欄：左側各站點即時容量與使用率，右側站務即時動態 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-        {/* 左側：捷運站點使用率分佈 */}
+        {/* 左側：各站點即時容量與使用率 */}
         <div className="admin-card">
           <div className="admin-card-header">
             <h2 className="admin-card-title">
@@ -345,7 +563,7 @@ export default function DashboardTab({
           </div>
         </div>
 
-        {/* 右側：即時活動紀錄與捷運營運規範指引 */}
+        {/* 右側：站務即時動態與捷運營運規範指引 */}
         <div className="admin-card">
           <div className="admin-card-header">
             <h2 className="admin-card-title">
@@ -383,7 +601,6 @@ export default function DashboardTab({
             ))}
           </div>
 
-          {/* 捷運規範小筆記 */}
           <div
             style={{
               padding: '10px 12px',
