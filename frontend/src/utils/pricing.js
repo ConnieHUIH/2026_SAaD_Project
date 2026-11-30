@@ -21,7 +21,7 @@ export function validateRange(start, end) {
   if (e - s > MAX_HOURS * 3600000) return `單次最多租借 ${MAX_HOURS} 小時`
 
   const now = new Date()
-  if (s < new Date(now.getTime() - 5 * 60000)) return '開始時間不能早於現在'
+  if (s < new Date(now.getTime() - 3 * 60000)) return '開始時間不能早於現在' //3 min緩衝
   if (s - now > MAX_ADVANCE_DAYS * 24 * 3600000) return `只能預約 ${MAX_ADVANCE_DAYS} 天內的櫃子`
   return ''
 }

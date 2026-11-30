@@ -28,6 +28,7 @@ export default function ReceiptPage() {
   const [isOverlayVisible, setIsOverlayVisible] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
+  const [isCancelling, setIsCancelling] = useState(false)
 
   // 付款期限
   const [deadline] = useState(() =>
@@ -157,6 +158,36 @@ export default function ReceiptPage() {
     }
   }
 
+  // 取消訂單並返回租借頁
+  const handleCancelOrder = async () => {
+    if (isCancelling) return
+
+    const confirmed = window.confirm('確定要取消這筆訂單嗎？')
+    if (!confirmed) return
+
+    setIsCancelling(true)
+
+    try {
+      const res = await apiRequest(
+        `/api/reservations/${order.orderNo}/cancel`,
+        { method: 'POST' }
+      )
+
+      if (!res.ok) {
+        alert(res.message || '取消訂單失敗，請稍後再試')
+        return
+      }
+
+      // 取消成功，返回原預約站點的租借頁
+      navigate(`/rent/${order.station.id}`, { replace: true })
+
+    } catch (err) {
+      alert('取消訂單時發生錯誤，請稍後再試')
+    } finally {
+      setIsCancelling(false)
+    }
+  }
+
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)', position: 'relative' }}>
       <InnerPageTopBar />
@@ -277,8 +308,8 @@ export default function ReceiptPage() {
 
             {/* 取消並返回 */}
             <div style={{ textAlign: 'center' }}>
-              <button className="cancel-btn" onClick={() => navigate(-1)}>
-                取消並回前頁
+              <button className="cancel-btn" onClick={handleCancelOrder} disabled={isCancelling}>
+                {isCancelling ? '取消中...' : '取消訂單並返回'}
               </button>
             </div>
           </div>

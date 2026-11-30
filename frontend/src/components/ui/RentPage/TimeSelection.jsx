@@ -2,7 +2,7 @@ import './TimeSelection.css'
 
 export default function TimeSelection({ mode, range, setMode, setRange, setBookError, dailyRange, hourlyRange, toInput }) {
   // 可選範圍:現在起 7 天內
-  const BUFFER_MS = 5 * 60 * 1000 // 5 分鐘
+  const BUFFER_MS = 3 * 60 * 1000 // 3 分鐘
   const minStart = toInput(new Date(Date.now() + BUFFER_MS))
   const maxStart = toInput(new Date(Date.now() + 7 * 24 * 3600000))
 
@@ -68,7 +68,7 @@ export default function TimeSelection({ mode, range, setMode, setRange, setBookE
       )}
 
       <p className="time-hint-text">
-        最長可租借 24 小時；不滿 1 小時以 1 小時計。請留意營業時間為 06:00 至 24:00。
+        開始時間最多可回溯至現在前 3 分鐘，作為時間誤差緩衝。最長可租借 24 小時；不滿 1 小時以 1 小時計。請留意營業時間為 06:00 至 24:00。
         {mode === 'daily' && '日租為開始時間起算滿 24 小時，可跨日，但請自行留意取物時間。'}
       </p>
     </div>
