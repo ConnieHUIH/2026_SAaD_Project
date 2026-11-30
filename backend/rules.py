@@ -28,6 +28,7 @@ STATUS_TEXT = {
     "expired": "逾時未付款",
     # 下面這個不存在資料庫裡，是 API 依時間判斷出來的（見 reservations.effective_status）
     "missed": "逾期未使用",
+    "overdued": "逾期未取",
 }
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 

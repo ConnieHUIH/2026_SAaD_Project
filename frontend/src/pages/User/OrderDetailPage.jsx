@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import TopBar from '../../components/ui/homepage/TopBar'
-import QRCodeDemo, { DEMO_URL_LOCKER_OPEN } from '../../components/ui/ReceiptPage/QRCodeDemo'
+import QRCodeDemo from '../../components/ui/ReceiptPage/QRCodeDemo'
+import { getPublicOrigin } from '../../utils/publicOrigin'
 import { apiRequest } from '../../utils/auth'
 import useRequireLogin from '../../utils/useRequireLogin'
 import './ConfirmationPage.css'
@@ -19,6 +20,9 @@ const PAY_LABEL = {
   pxPayPlus: '全盈 +PAY'
 }
 
+// 終態：不用再輪詢
+const FINAL = ['completed', 'cancelled', 'expired', 'missed', 'moved']
+
 export default function OrderDetailPage() {
   const { orderNo } = useParams()
   const navigate = useNavigate()
@@ -29,27 +33,56 @@ export default function OrderDetailPage() {
   const [order, setOrder] = useState(state?.order || null)
   const [loading, setLoading] = useState(!state?.order)
   const [error, setError] = useState('')
+  const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [orderNo])
 
   useEffect(() => {
-    if (!user) return
+    const t = setInterval(() => setNow(Date.now()), 30000)
+    return () => clearInterval(t)
+  }, [])
+
+  useEffect(() => {
+    if (!user || (order && FINAL.includes(order.status))) return
     let alive = true
-    apiRequest('/api/reservations/mine').then((res) => {
-      if (!alive) return
-      setLoading(false)
-      if (res.ok) {
-        const found = res.data.find((o) => o.orderNo === orderNo)
-        if (found) setOrder(found)
-        else setError('找不到該筆訂單資料')
-      } else {
-        setError(res.message)
-      }
-    })
-    return () => { alive = false }
-  }, [user, orderNo])
+
+    const load = async () => {
+    const res = await apiRequest('/api/reservations/mine')
+    if (!alive) return
+    setLoading(false)
+    if (!res.ok) {
+      setError(res.message)
+      return
+    }
+    const found = res.data.find((o) => o.orderNo === orderNo)
+    if (!found) {
+      setError('找不到該筆訂單資料')
+      return
+    }
+    setError('')
+    // 狀態、金額或逾時旗標有變才更新
+    setOrder((prev) =>
+      !prev || prev.status !== found.status || prev.extraAmount !== found.extraAmount
+        ? found
+        : prev
+    )
+    }
+
+    load() // 進頁面先抓一次
+
+    const t = setInterval(() => {
+      if (document.hidden) return
+      if (order && FINAL.includes(order.status)) return // 終態就停
+      load()
+    }, 3000)
+
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [user, orderNo, order?.status])
 
   if (loading) {
     return (
@@ -76,17 +109,12 @@ export default function OrderDetailPage() {
 
   const fmt = (s) => (s ? s.replace('T', ' ').slice(0, 16) : '—')
   const start = new Date(order.start)
-  const now = Date.now()
-  const showPass = (order.status === 'paid' || order.status === 'in_use') && order.accessCode
+  const showPass = (order.status === 'paid' || order.status === 'in_use' || order.status === 'overdued') && order.accessCode
   const isVoid = order.status === 'expired' || order.status === 'cancelled'
   const total = isVoid ? 0 : (order.amount || 0) + (order.extraAmount || 0)  
   const payText = PAY_LABEL[order.paymentMethod] || order.paymentMethod || '尚未付款'
   const isPending = order.status === 'pending_payment'
   const holdExpired = order.holdExpiresAt && new Date(order.holdExpiresAt).getTime() <= now
-
-  const openQrValue = `${DEMO_URL_LOCKER_OPEN}?orderNo=${encodeURIComponent(order.orderNo)}${
-  order.accessCode ? `&code=${encodeURIComponent(order.accessCode)}` : ''
-  }`
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)' }}>
@@ -136,7 +164,7 @@ export default function OrderDetailPage() {
                   boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
                 }}>
                   <QRCodeDemo
-                    value={`${window.location.origin}/locker-open?orderNo=${order.orderNo}&code=${order.accessCode}`}
+                    value={`${getPublicOrigin()}/locker-open?orderNo=${order.orderNo}&code=${order.accessCode}`}
                     size={128}
                     isInactive={now < start.getTime()}
                     inactiveText={`${fmt(order.start)}\n準時生效`}

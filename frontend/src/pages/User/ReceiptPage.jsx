@@ -11,7 +11,7 @@ import { authHeader } from '../../utils/auth'
 import './ReceiptPage.css'
 
 const PAY_CODE = {
-  'LINEpay': 'linePay', '悠遊付': 'easyWallet', '台灣Pay': 'taiwanPay','街口支付': 'jkoPay',
+  'linepay': 'linePay', '悠遊付': 'easyWallet', '台灣Pay': 'taiwanPay','街口支付': 'jkoPay',
   '微信支付': 'wechatPay', '支付寶': 'alipay', 'Pi錢包': 'piWallet',
   '橘子支付': 'gamaPay', '歐付寶': 'allPay', '全盈+PAY': 'pxPayPlus'
 }
@@ -41,6 +41,12 @@ export default function ReceiptPage() {
     window.scrollTo(0, 0)
   }, [])
 
+  useEffect(() => {
+    if (order && order.status !== 'pending_payment') {
+      navigate('/orders', { replace: true })
+    }
+  }, [order, navigate])  
+
     // 倒數
   useEffect(() => {
     if (!order || isProcessing) return
@@ -64,9 +70,13 @@ export default function ReceiptPage() {
       const res = await apiRequest(`/api/reservations/${order.orderNo}`)
       if (res.ok && res.data.status === 'paid') {
         clearInterval(t)
-        setIsModalOpen(false)
-        navigate('/confirmed', { state: { order: res.data, payMethod: selectedPay } })
-      }
+        setIsProcessing(true)    // 顯示「付款處理中…」
+        setTimeout(() => {
+          setIsModalOpen(false)
+          setIsProcessing(false)
+          navigate('/confirmed', { replace: true, state: { order: res.data, payMethod: selectedPay } })
+        }, MIN_SPIN_MS)
+        }
     }, 2000)
     return () => clearInterval(t)
   }, [order, isModalOpen, isProcessing, selectedPay, navigate])
@@ -115,24 +125,31 @@ export default function ReceiptPage() {
   }
 
   const handleCompletePayment = async () => {
+    console.log('handleCompletePayment clicked, orderNo:', order?.orderNo, 'payCode:', payCode)
     if (!payCode) {
       alert('此付款方式尚未開放')
       return
     }
+    if (secondsLeft <= 0) {
+      alert('付款時間已逾時，請重新預約。')
+      setIsModalOpen(false)
+      return
+    }
     setIsProcessing(true)
     try {
+      const headers = { 'Content-Type': 'application/json', ...authHeader() }
       const [res] = await Promise.all([
         fetch(`/api/reservations/${order.orderNo}/pay`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...authHeader() },
-          body: JSON.stringify({ paymentMethod: payCode[selectedPay] })
+          body: JSON.stringify({ paymentMethod: payCode })
         }),
         new Promise((r) => setTimeout(r, MIN_SPIN_MS))
       ])
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.detail || '付款失敗')
       setIsModalOpen(false)
-      navigate('/confirmed', { state: { order: data, payMethod: selectedPay } })
+      navigate('/confirmed', { replace: true, state: { order: data, payMethod: selectedPay } })
     } catch (err) {
       alert(err.message)
     } finally {

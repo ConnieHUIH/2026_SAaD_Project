@@ -2,7 +2,8 @@ import './TimeSelection.css'
 
 export default function TimeSelection({ mode, range, setMode, setRange, setBookError, dailyRange, hourlyRange, toInput }) {
   // 可選範圍:現在起 7 天內
-  const minStart = toInput(new Date())
+  const BUFFER_MS = 5 * 60 * 1000 // 5 分鐘
+  const minStart = toInput(new Date(Date.now() + BUFFER_MS))
   const maxStart = toInput(new Date(Date.now() + 7 * 24 * 3600000))
 
   return (
