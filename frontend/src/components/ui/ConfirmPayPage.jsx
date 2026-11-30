@@ -28,27 +28,78 @@ export default function ConfirmPayPage() {
       return
     }
 
-    fetch(`/api/reservations/${encodeURIComponent(orderNo)}/pay`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeader() },
-      body: JSON.stringify({ paymentMethod: method })
-    })
-      .then(async (res) => {
-        // 手機沒登入 → 先登入，登入完回到這個付款連結
-        if (res.status === 401) {
+    const from = `/confirm-pay?orderNo=${encodeURIComponent(orderNo)}&method=${encodeURIComponent(method)}`
+
+    const processPayment = async () => {
+      try {
+        // 1. 先確認手機是否已登入
+        const authRes = await fetch('/api/auth/me', {
+          method: 'GET',
+          headers: {
+            ...authHeader()
+          }
+        })
+        
+        console.log('auth/me status:', authRes.status)
+        console.log('auth/me response:', await authRes.clone().text())
+
+        // 未登入或登入憑證失效：導向登入頁
+        if (authRes.status === 401) {
           navigate('/login', {
-            state: { from: `/confirm-pay?orderNo=${encodeURIComponent(orderNo)}&method=${encodeURIComponent(method)}` }
+            state: { from },
+            replace: true
           })
           return
         }
+
+        // 其他登入確認錯誤
+        if (!authRes.ok) {
+          setStatus('error')
+          setMessage('無法確認登入狀態，請稍後再試')
+          return
+        }
+
+        // 2. 已登入，呼叫付款 API
+        const res = await fetch(
+          `/api/reservations/${encodeURIComponent(orderNo)}/pay`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...authHeader()
+            },
+            body: JSON.stringify({
+              paymentMethod: method
+            })
+          }
+        )
+
         const data = await res.json().catch(() => ({}))
-        if (res.ok) { setStatus('success'); setMessage('付款已完成！') }
-        else { setStatus('error'); setMessage(data.detail || '付款狀態更新失敗') }
-      })
-      .catch(() => {
+
+        // 付款時登入狀態失效
+        if (res.status === 401) {
+          navigate('/login', {
+            state: { from },
+            replace: true
+          })
+          return
+        }
+
+        if (res.ok) {
+          setStatus('success')
+          setMessage('付款已完成！')
+        } else {
+          setStatus('error')
+          setMessage(data.detail || '付款狀態更新失敗')
+        }
+
+      } catch (error) {
         setStatus('error')
         setMessage('網路連線異常，無法更新付款狀態')
-      })
+      }
+    }
+
+    processPayment()
   }, [orderNo, method, navigate])
 
   return (
