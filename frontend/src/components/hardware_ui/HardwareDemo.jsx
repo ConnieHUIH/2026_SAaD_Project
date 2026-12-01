@@ -4,7 +4,7 @@ import { apiRequest, getToken, AUTH_CHANGE_EVENT } from '../../utils/auth'
 import './HardwareDemo.css'
 
 const POLL_INTERVAL = 2500
-const REPOP_MS = 8000 // 按 X 後,若還沒關櫃,等這麼久會再跳出來
+const REPOP_MS = 4000 // 按 X 後,若還沒關櫃,等這麼久會再跳出來
 const HIDDEN_PATHS = ['/locker-open', '/confirm-pay'] // 手機扮演「機台」的頁面,不顯示關櫃視窗
 
 export default function HardwareDemo() {
@@ -135,7 +135,7 @@ export default function HardwareDemo() {
         </p>
 
         <div className="hw-image">
-          <img src="/lockerMarker-green.svg" alt="置物櫃" />
+          <img src="/close-door.svg" alt="置物櫃" />
         </div>
 
         <div className="hw-status">
