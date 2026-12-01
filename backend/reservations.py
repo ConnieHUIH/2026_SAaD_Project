@@ -27,7 +27,7 @@ from availability import LOCKER_BLOCKED_SQL
 from db import get_connection
 from rules import (MAX_ACTIVE_RESERVATIONS, MAX_PENDING_PER_IP, STATUS_TEXT,
                    billable_hours, calculate_amount, fmt, parse, to_iso, to_local_naive,
-                   validate_booking_time)
+                   validate_booking_time, pickup_deadline)
 from settings import get_settings
 from throttle import clear_attempts, client_ip, ensure_not_locked, record_attempt
 
@@ -56,6 +56,8 @@ class PayBody(BaseModel):
 class UnlockBody(BaseModel):
     accessCode: str          # 開櫃密碼（付款後取得）
 
+class CloseLockerBody(BaseModel): 
+    operationId: int         #開櫃請求格式
 
 # -------------------------------------------------------------
 # 共用
@@ -126,9 +128,7 @@ def effective_status(row, now):
     if row["status"] == "paid" and parse(row["end_time"]) <= now:
         return "missed"
     if row["status"] == "pending_payment" and parse(row["hold_expires_at"]) <= now:
-        return "expired"
-    if row["status"] == "in_use" and parse(row["end_time"]) <= now:
-        return "overdued"    
+        return "expired" 
     return row["status"]
 
 
@@ -137,13 +137,13 @@ def to_detail(row):
     start, end = parse(row["start_time"]), parse(row["end_time"])
     now = now_dt()
     status = effective_status(row, now)
-    show_code = status in ("paid", "in_use", "overdued")   # 密碼只在可以開櫃時回傳
+    show_code = status in ("paid", "in_use")   # 密碼只在可以開櫃時回傳
     return {
         "orderNo": row["order_no"],
         "status": status,
         "statusText": STATUS_TEXT[status],
         # 使用中但已超過結束時間（東西還在櫃子裡）：留在進行中，前端提醒盡快取件
-        "overdue": row["status"] == "in_use" and end <= now,
+        "overdue": row["status"] == "in_use" and pickup_deadline(end) <= now,
         "station": {"id": row["station_id"], "name": row["station_name"]},
         "zone": {"name": row["zone_name"], "location": row["zone_location"]},
         "locker": {"id": row["locker_id"], "code": row["locker_code"],
@@ -305,6 +305,65 @@ def list_my_reservations(authorization: Optional[str] = Header(None)):
 
     return run_read(work)
 
+@router.get("/notifications/locker-open")
+def get_open_locker_notifications(
+    authorization: Optional[str] = Header(None)
+):
+    """
+    查詢目前使用者尚未關閉的櫃門操作。
+    供 HardwareDemo 與 NotificationCenter 使用。
+    """
+
+    def work(conn, now):
+
+        user = require_user(conn, authorization)
+
+        rows = conn.execute("""
+            SELECT
+                op.id AS operation_id,
+                op.action,
+                op.opened_at,
+
+                r.order_no,
+                r.status AS reservation_status,
+
+                l.code AS locker_code,
+
+                z.name AS zone_name,
+                s.name AS station_name
+
+            FROM locker_operations op
+
+            JOIN reservations r ON r.id = op.reservation_id
+            JOIN lockers l ON l.id = r.locker_id
+            JOIN zones z ON z.id = l.zone_id
+            JOIN stations s ON s.id = z.station_id
+
+            WHERE r.user_id = ?
+              AND op.status = 'open'
+
+            ORDER BY op.opened_at ASC
+        """, (user["id"],)).fetchall()
+
+        return [
+            {
+                "operationId": row["operation_id"],
+                "orderNo": row["order_no"],
+                "action": row["action"],
+                "actionLabel": (
+                    "寄物"
+                    if row["action"] == "deposit"
+                    else "取件"
+                ),
+                "lockerCode": row["locker_code"],
+                "zoneName": row["zone_name"],
+                "stationName": row["station_name"],
+                "openedAt": to_iso(row["opened_at"]),
+            }
+            for row in rows
+        ]
+
+    return run_read(work)
 
 @router.get("/{order_no}")
 def get_reservation(order_no: str, authorization: Optional[str] = Header(None)):
@@ -348,8 +407,9 @@ def pay_reservation(order_no: str, body: PayBody, authorization: Optional[str] =
 def unlock_locker(order_no: str, body: UnlockBody):
     """
     模擬開櫃（開櫃模擬頁）。
-    - 已付款 → 第一次開櫃：放入物品，狀態變成使用中（只能在預約時段內）
-    - 使用中 → 第二次開櫃：取出物品，狀態變成已取件，密碼失效；超過結束時間會加收費用
+    - 已付款 → 第一次掃描、建立 deposit 操作紀錄，按下關櫃後才變成 使用中（只能在預約時段內）
+    - 使用中 → 第二次掃描、建立 pickup 操作紀錄，按下關櫃後才變成 已取件，密碼失效；超過結束時間會加收費用
+     掃描 QR Code 本身不會改變訂單狀態。
     在櫃位現場操作，憑開櫃密碼開櫃，不需要登入；同一筆訂單密碼錯 5 次會暫停開櫃 15 分鐘。
     """
     def work(conn, now):
@@ -370,32 +430,173 @@ def unlock_locker(order_no: str, body: UnlockBody):
             raise HTTPException(status_code=403, detail="開櫃密碼錯誤次數過多，這筆訂單暫停開櫃 15 分鐘")
         clear_attempts(conn, "unlock", order_no)
 
-        start, end = parse(row["start_time"]), parse(row["end_time"])
+        # -------------------------------------------------
+        # 先檢查是否已有尚未關閉的櫃門操作
+        # -------------------------------------------------
+        existing = conn.execute("""
+            SELECT id, action
+            FROM locker_operations
+            WHERE reservation_id = ?
+              AND status = 'open'
+        """, (row["id"],)).fetchone()
+
+        # 同一個操作重複掃描，不建立第二筆紀錄
+        if existing:
+            return {
+                "action": existing["action"],
+                "operationId": existing["id"],
+                "message": "櫃門尚未關閉，請先完成關櫃操作。",
+                "reservation": to_detail(row)
+            }
+        start = parse(row["start_time"])
+        end = parse(row["end_time"])
+
         if row["status"] == "paid":
             if now < start:
                 raise HTTPException(status_code=400,
                                     detail=f"還沒到預約時間，{start:%m/%d %H:%M} 起才能開櫃")
             if now >= end:
                 raise HTTPException(status_code=400, detail="預約時段已過，無法開櫃寄物")
-            conn.execute("UPDATE reservations SET status = 'in_use', deposited_at = ? WHERE order_no = ?",
-                         (fmt(now), order_no))
             action = "deposit"
-            message = "櫃門已開啟，請放入物品並關上櫃門。取件時請再輸入同一組密碼。"
+            message = "櫃門已開啟，請放入物品並關上櫃門。"
         else:
-            extra = calculate_amount(row["price_per_hour"], end, now) if now > end else 0
-            conn.execute("""
-                UPDATE reservations SET status = 'completed', picked_up_at = ?, extra_amount = ?
-                WHERE order_no = ?""", (fmt(now), extra, order_no))
             action = "pickup"
-            message = "櫃門已開啟，請取出物品。密碼已失效，感謝使用！"
+            message = "櫃門已開啟，請取出物品並關上櫃門。"
+            # 預覽逾時費,讓使用者開門時就知道(實際扣款在關櫃時)
+            extra = calculate_amount(row["price_per_hour"], end, now) if now > end else 0
             if extra:
-                message += f"（逾時取件，加收 {extra} 元）"
+                message += f"（已逾時，取件將加收 {extra} 元）"
 
-        return {"action": action, "message": message,
-                "reservation": to_detail(fetch_row(conn, order_no))}
+        cursor = conn.execute("""
+            INSERT INTO locker_operations (reservation_id, action, status, opened_at)
+            VALUES (?, ?, 'open', ?)""", (row["id"], action, fmt(now)))
+
+        return {"action": action, "operationId": cursor.lastrowid, "message": message,
+                "reservation": to_detail(row)}
 
     return run_write(work)
 
+@router.post("/{order_no}/close-locker")
+def close_locker(
+    order_no: str,
+    body: CloseLockerBody,
+    authorization: Optional[str] = Header(None)
+):
+    """
+    模擬實體櫃門關閉。
+    deposit：
+        paid → in_use
+    pickup：
+        in_use → completed
+        同時計算逾期費用。
+    """
+    def work(conn, now):
+        user = require_user(conn, authorization)
+        row = fetch_own_row(conn, order_no, user)
+
+        operation = conn.execute("""
+            SELECT *
+            FROM locker_operations
+            WHERE id = ?
+              AND reservation_id = ?
+        """, (
+            body.operationId,
+            row["id"]
+        )).fetchone()
+
+        if operation is None:
+            raise HTTPException(
+                status_code=404,
+                detail="找不到這次櫃門操作紀錄"
+            )
+
+        # 防止重複點擊關櫃按鈕
+        if operation["status"] == "closed":
+            return {
+                "ok": True,
+                "alreadyClosed": True,
+                "reservation": to_detail(row)
+            }
+
+        action = operation["action"]
+        extra = 0
+        # -------------------------------------------------
+        # 第一次：寄物完成
+        # -------------------------------------------------
+        if action == "deposit":
+            if row["status"] != "paid":
+                raise HTTPException(
+                    status_code=409,
+                    detail="目前訂單狀態不允許完成寄物"
+                )
+            conn.execute("""
+                UPDATE reservations
+                SET status = 'in_use',
+                    deposited_at = ?
+                WHERE order_no = ?
+            """, (
+                fmt(now),
+                order_no
+            ))
+
+            message = "櫃門已關閉，寄物完成。"
+        # -------------------------------------------------
+        # 第二次：取件完成
+        # -------------------------------------------------
+        elif action == "pickup":
+            if row["status"] != "in_use":
+                raise HTTPException(
+                    status_code=409,
+                    detail="目前訂單狀態不允許完成取件"
+                )
+            end = parse(row["end_time"])
+            deadline = pickup_deadline(end)
+            # 超過結束時間 + 1 分鐘才計算逾期費用
+            if now > deadline:
+                extra = calculate_amount(
+                    row["price_per_hour"],
+                    deadline,
+                    now
+                )
+            conn.execute("""
+                UPDATE reservations
+                SET status = 'completed',
+                    picked_up_at = ?,
+                    extra_amount = ?
+                WHERE order_no = ?
+            """, (
+                fmt(now),
+                extra,
+                order_no
+            ))
+            message = "櫃門已關閉，取件完成。"
+            if extra:
+                message += f"（逾時加收 NT$ {extra}）"
+        # -------------------------------------------------
+        # 更新櫃門操作紀錄
+        # -------------------------------------------------
+        conn.execute("""
+            UPDATE locker_operations
+            SET status = 'closed',
+                closed_at = ?,
+                extra_amount = ?
+            WHERE id = ?
+        """, (
+            fmt(now),
+            extra,
+            body.operationId
+        ))
+        updated = fetch_row(conn, order_no)
+
+        return {
+            "ok": True,
+            "action": action,
+            "message": message,
+            "extraAmount": extra,
+            "reservation": to_detail(updated)
+        }
+
+    return run_write(work)
 
 @router.post("/{order_no}/cancel")
 def cancel_reservation(order_no: str, authorization: Optional[str] = Header(None)):

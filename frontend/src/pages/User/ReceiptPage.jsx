@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
 import StepBar from '../../components/ui/StepBar'
@@ -28,6 +28,8 @@ export default function ReceiptPage() {
   const [isOverlayVisible, setIsOverlayVisible] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
+  const [isCancelling, setIsCancelling] = useState(false)
+  const doneRef = useRef(false)   // 避免重複跳轉
 
   // 付款期限
   const [deadline] = useState(() =>
@@ -66,9 +68,13 @@ export default function ReceiptPage() {
   useEffect(() => {
     if (!order || !isModalOpen || isProcessing) return
     const t = setInterval(async () => {
-      if (document.hidden) return
+      // 不能用 document.hidden 擋:手機掃碼時電腦視窗常在背景,會導致不輪詢
+      if (doneRef.current) return
       const res = await apiRequest(`/api/reservations/${order.orderNo}`)
-      if (res.ok && res.data.status === 'paid') {
+      // 只要不再是待付款/逾時,就代表手機已付款成功
+      if (res.ok && !['pending_payment', 'expired', 'cancelled'].includes(res.data.status)) {
+        if (doneRef.current) return
+        doneRef.current = true
         clearInterval(t)
         setIsProcessing(true)    // 顯示「付款處理中…」
         setTimeout(() => {
@@ -76,7 +82,7 @@ export default function ReceiptPage() {
           setIsProcessing(false)
           navigate('/confirmed', { replace: true, state: { order: res.data, payMethod: selectedPay } })
         }, MIN_SPIN_MS)
-        }
+      }
     }, 2000)
     return () => clearInterval(t)
   }, [order, isModalOpen, isProcessing, selectedPay, navigate])
@@ -154,6 +160,36 @@ export default function ReceiptPage() {
       alert(err.message)
     } finally {
       setIsProcessing(false)
+    }
+  }
+
+  // 取消訂單並返回租借頁
+  const handleCancelOrder = async () => {
+    if (isCancelling) return
+
+    const confirmed = window.confirm('確定要取消這筆訂單嗎？')
+    if (!confirmed) return
+
+    setIsCancelling(true)
+
+    try {
+      const res = await apiRequest(
+        `/api/reservations/${order.orderNo}/cancel`,
+        { method: 'POST' }
+      )
+
+      if (!res.ok) {
+        alert(res.message || '取消訂單失敗，請稍後再試')
+        return
+      }
+
+      // 取消成功，返回原預約站點的租借頁
+      navigate(`/rent/${order.station.id}`, { replace: true })
+
+    } catch (err) {
+      alert('取消訂單時發生錯誤，請稍後再試')
+    } finally {
+      setIsCancelling(false)
     }
   }
 
@@ -277,8 +313,8 @@ export default function ReceiptPage() {
 
             {/* 取消並返回 */}
             <div style={{ textAlign: 'center' }}>
-              <button className="cancel-btn" onClick={() => navigate(-1)}>
-                取消並回前頁
+              <button className="cancel-btn" onClick={handleCancelOrder} disabled={isCancelling}>
+                {isCancelling ? '取消中...' : '取消訂單並返回'}
               </button>
             </div>
           </div>

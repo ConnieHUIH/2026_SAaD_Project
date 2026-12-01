@@ -11,6 +11,7 @@ import AdminPage from './pages/Admin/AdminPage'
 import OrderDetailPage from './pages/User/OrderDetailPage'
 import ConfirmPayPage from './components/ui/ConfirmPayPage'
 import LockerOpenPage from './components/ui/LockerOpenPage'
+import HardwareDemo from './components/hardware_ui/HardwareDemo'
 
 function App() {
   return (
@@ -35,6 +36,8 @@ function App() {
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/admin/*" element={<AdminPage />} />
       </Routes>
+      {/* 全站共用的櫃門硬體模擬視窗 */}
+      <HardwareDemo />
     </BrowserRouter>
   )
 }

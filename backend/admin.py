@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from auth import require_admin, user_status
 from reservations import effective_status, run_read, run_write
-from rules import STATUS_TEXT, calculate_amount, fmt, parse
+from rules import STATUS_TEXT, calculate_amount, fmt, parse, pickup_deadline
 from settings import PRICE_RANGE, check_value, get_prices, get_settings, save_settings
 
 router = APIRouter(prefix="/api/admin", tags=["管理者後台"])
@@ -145,8 +145,9 @@ def locker_rows(conn, now, settings):
             if r["status"] == "in_use":
                 stored = whole_hours(parse(r["deposited_at"] or r["start_time"]), now)
                 item["storedHours"] = stored
-                if end <= now:
-                    item.update(status="overdue", overdueHours=whole_hours(end, now),
+                deadline = pickup_deadline(end)
+                if now > deadline:
+                    item.update(status="overdue", overdueHours=whole_hours(deadline, now),
                                 canMoveToStorage=stored >= threshold)
                 else:
                     item["status"] = "in_use"
@@ -278,7 +279,8 @@ def move_to_storage(locker_id: int, body: MoveToStorageBody, authorization: Opti
         end = parse(r["end_time"])
         stored = whole_hours(parse(r["deposited_at"] or r["start_time"]), now)
         threshold = settings["auto_move_threshold_hours"]
-        if end > now:
+        deadline = pickup_deadline(end)
+        if now <= deadline:
             raise HTTPException(status_code=409, detail="還在預約時段內，不能移出保管")
         if stored < threshold:
             raise HTTPException(status_code=409,
@@ -287,7 +289,7 @@ def move_to_storage(locker_id: int, body: MoveToStorageBody, authorization: Opti
         prefix = f"MRT-STG-{now:%Y%m%d}-"
         seq = conn.execute("SELECT COUNT(*) FROM storage_items WHERE storage_no LIKE ?", (prefix + "%",)).fetchone()[0]
         storage_no = f"{prefix}{seq + 1:02d}"
-        overdue_fee = calculate_amount(r["price_per_hour"], end, now)
+        overdue_fee = calculate_amount(r["price_per_hour"], deadline, now)
         conn.execute("""
             INSERT INTO storage_items
                 (storage_no, reservation_id, moved_at, seal_no, item_description, inspector_name, moved_by,
@@ -347,7 +349,8 @@ LEFT JOIN storage_items si ON si.reservation_id = r.id
 def order_view(row, now):
     status = effective_status(row, now)
     end = parse(row["end_time"])
-    overdue = row["status"] == "in_use" and end <= now
+    deadline = pickup_deadline(end)
+    overdue = (row["status"] == "in_use" and now > deadline)
     note = None
     if row["storage_no"]:
         note = f"逾期移出保管（案號 {row['storage_no']}，封條 {row['seal_no']}）"
@@ -361,7 +364,7 @@ def order_view(row, now):
         "paymentMethod": row["payment_method"], "paidAt": short(row["paid_at"]),
         "depositedAt": short(row["deposited_at"]), "pickedUpAt": short(row["picked_up_at"]),
         "createdAt": short(row["created_at"]),
-        "isOverdue": overdue, "overdueHours": whole_hours(end, now) if overdue else 0,
+        "isOverdue": overdue, "overdueHours": whole_hours(deadline, now) if overdue else 0,
         "note": note,
     }
 

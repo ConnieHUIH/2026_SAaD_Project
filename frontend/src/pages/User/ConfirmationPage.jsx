@@ -30,7 +30,6 @@ export default function ConfirmationPage() {
   useEffect(() => {
     if (!order || FINAL_STATUSES.includes(order.status)) return
     const t = setInterval(async () => {
-      if (document.hidden) return
       const res = await apiRequest(`/api/reservations/${order.orderNo}`)
       if (
         res.ok &&

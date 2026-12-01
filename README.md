@@ -15,6 +15,7 @@ uvicorn main:app --reload
 cd frontend
 npm install                 # 只需第一次
 npm run dev
+npm run dev -- --host
 
 瀏覽器開 http://localhost:5173
 

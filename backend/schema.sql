@@ -244,3 +244,35 @@ CREATE TABLE IF NOT EXISTS admin_logs (
     detail    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_admin_logs_target ON admin_logs (target, id);
+
+-- =============================================================
+-- 模擬櫃門操作紀錄
+-- 每次掃描 QR Code 開櫃，都建立一筆操作紀錄。
+-- 按下關櫃後，該筆紀錄才會從 open 變成 closed。
+-- =============================================================
+
+CREATE TABLE IF NOT EXISTS locker_operations (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    reservation_id  INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+
+    -- deposit = 寄物；pickup = 取件
+    action          TEXT NOT NULL CHECK (action IN ('deposit', 'pickup')),
+
+    -- open = 櫃門尚未關閉；closed = 已完成關櫃
+    status          TEXT NOT NULL DEFAULT 'open'
+                    CHECK (status IN ('open', 'closed')),
+
+    opened_at       TEXT NOT NULL,
+    closed_at       TEXT,
+
+    extra_amount    INTEGER NOT NULL DEFAULT 0 CHECK (extra_amount >= 0)
+);
+
+-- 同一筆訂單不能同時存在兩個尚未關閉的櫃門操作
+CREATE UNIQUE INDEX IF NOT EXISTS idx_locker_operations_one_open
+    ON locker_operations (reservation_id)
+    WHERE status = 'open';
+
+-- 查詢訂單的櫃門操作紀錄
+CREATE INDEX IF NOT EXISTS idx_locker_operations_reservation
+    ON locker_operations (reservation_id, id);

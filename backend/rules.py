@@ -12,10 +12,19 @@ from datetime import datetime, timedelta
 
 MAX_RESERVATION_HOURS = 24  # 單次預約最長時數的上限（官方規定；後台可以設得更短，見 settings.py）
 # 付款保留時間、保管天數、保管費等可以在管理者後台修改的參數，預設值在 settings.py
-START_GRACE_MINUTES = 5      # 開始時間可以比現在早幾分鐘（避免前端送出「現在」時差幾秒被擋）
+START_GRACE_MINUTES = 3      # 開始時間可以比現在早幾分鐘（避免前端送出「現在」時差幾秒被擋）
 MAX_ACTIVE_RESERVATIONS = 3  # 每人同時最多幾筆「已付款、使用中」的預約（防止一個人佔走大量櫃位，組上可調整）
 MAX_PENDING_PER_IP = 3       # 同一個 IP 同時最多保留幾格待付款（擋「註冊一堆假帳號、每個佔 1 格」）
                              # 同一個 Wi-Fi 的人會共用 IP，人多的地方可能要調高（見 throttle.py 說明）
+
+PICKUP_GRACE_MINUTES = 1     # 取件緩衝時間：預約結束後，給使用者 1 分鐘完成取件及關櫃
+
+def pickup_deadline(end):
+    """
+    取件的最終期限 = 預約結束時間 + 1 分鐘。
+    超過這個時間才算逾期。
+    """
+    return end + timedelta(minutes=PICKUP_GRACE_MINUTES)
 
 # 訂單狀態的中文說明（API 回傳 statusText 用）
 STATUS_TEXT = {
