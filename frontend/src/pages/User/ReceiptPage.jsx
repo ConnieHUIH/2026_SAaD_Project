@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import InnerPageTopBar from '../../components/ui/InnerPageTopBar'
 import StepBar from '../../components/ui/StepBar'
@@ -29,6 +29,7 @@ export default function ReceiptPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isCancelling, setIsCancelling] = useState(false)
+  const doneRef = useRef(false)   // 避免重複跳轉
 
   // 付款期限
   const [deadline] = useState(() =>
@@ -67,9 +68,13 @@ export default function ReceiptPage() {
   useEffect(() => {
     if (!order || !isModalOpen || isProcessing) return
     const t = setInterval(async () => {
-      if (document.hidden) return
+      // 不能用 document.hidden 擋:手機掃碼時電腦視窗常在背景,會導致不輪詢
+      if (doneRef.current) return
       const res = await apiRequest(`/api/reservations/${order.orderNo}`)
-      if (res.ok && res.data.status === 'paid') {
+      // 只要不再是待付款/逾時,就代表手機已付款成功
+      if (res.ok && !['pending_payment', 'expired', 'cancelled'].includes(res.data.status)) {
+        if (doneRef.current) return
+        doneRef.current = true
         clearInterval(t)
         setIsProcessing(true)    // 顯示「付款處理中…」
         setTimeout(() => {
@@ -77,7 +82,7 @@ export default function ReceiptPage() {
           setIsProcessing(false)
           navigate('/confirmed', { replace: true, state: { order: res.data, payMethod: selectedPay } })
         }, MIN_SPIN_MS)
-        }
+      }
     }, 2000)
     return () => clearInterval(t)
   }, [order, isModalOpen, isProcessing, selectedPay, navigate])

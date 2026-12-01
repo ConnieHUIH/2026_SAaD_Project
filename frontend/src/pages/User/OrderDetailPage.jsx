@@ -73,7 +73,6 @@ export default function OrderDetailPage() {
     load() // 進頁面先抓一次
 
     const t = setInterval(() => {
-      if (document.hidden) return
       if (order && FINAL.includes(order.status)) return // 終態就停
       load()
     }, 3000)

@@ -4,6 +4,7 @@ import { apiRequest, getToken, AUTH_CHANGE_EVENT } from '../../utils/auth'
 import './HardwareDemo.css'
 
 const POLL_INTERVAL = 2500
+const REPOP_MS = 8000 // 按 X 後,若還沒關櫃,等這麼久會再跳出來
 const HIDDEN_PATHS = ['/locker-open', '/confirm-pay'] // 手機扮演「機台」的頁面,不顯示關櫃視窗
 
 export default function HardwareDemo() {
@@ -15,8 +16,9 @@ export default function HardwareDemo() {
   const [isClosing, setIsClosing] = useState(false)
   const [error, setError] = useState('')
 
-  // 已按 X 關閉的操作,不要每次輪詢又重新跳出
-  const dismissedRef = useRef(new Set())
+  // 按 X 暫時關閉的操作(operationId -> 關閉時間);超過 REPOP_MS 還沒關櫃就會再跳出
+  const dismissedRef = useRef(new Map())
+  const [tick, setTick] = useState(0)
 
   // 定期向後端查詢尚未關櫃的操作
   useEffect(() => {
@@ -32,7 +34,7 @@ export default function HardwareDemo() {
         if (alive) { setOperations([]); setActiveOperation(null) }
         return
       }
-      if (document.hidden) return
+      // 不能用 document.hidden 擋:手機掃碼時電腦視窗常在背景,會導致不輪詢
       const res = await apiRequest('/api/reservations/notifications/locker-open')
       if (!alive) return
       if (res.ok) setOperations(res.data)
@@ -42,6 +44,8 @@ export default function HardwareDemo() {
     loadOperations()
     const timer = setInterval(loadOperations, POLL_INTERVAL)
     window.addEventListener(AUTH_CHANGE_EVENT, loadOperations)
+    window.addEventListener('focus', loadOperations)
+    document.addEventListener('visibilitychange', loadOperations)
 
     // 通知中心點「返回關櫃」時
     const handleOpenFromNotification = (event) => {
@@ -53,6 +57,8 @@ export default function HardwareDemo() {
       alive = false
       clearInterval(timer)
       window.removeEventListener(AUTH_CHANGE_EVENT, loadOperations)
+      window.removeEventListener('focus', loadOperations)
+      document.removeEventListener('visibilitychange', loadOperations)
       window.removeEventListener('open-locker-operation', handleOpenFromNotification)
     }
   }, [hiddenHere])
@@ -60,14 +66,24 @@ export default function HardwareDemo() {
   // 偵測新的未關櫃操作,自動跳出視窗
   useEffect(() => {
     if (hiddenHere || activeOperation) return
-    const next = operations.find((item) => !dismissedRef.current.has(item.operationId))
+    const now = Date.now()
+    const next = operations.find((item) => {
+      const t = dismissedRef.current.get(item.operationId)
+      return t === undefined || now - t >= REPOP_MS
+    })
     if (next) { setActiveOperation(next); setError('') }
-  }, [operations, activeOperation, hiddenHere])
+  }, [operations, activeOperation, hiddenHere, tick])
+
+  // 讓「X 之後再跳出」的時間到了會重新檢查
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 2000)
+    return () => clearInterval(id)
+  }, [])
 
   // 按 X:只關閉畫面,不代表實體櫃門關閉
   const handleDismiss = () => {
     if (!activeOperation) return
-    dismissedRef.current.add(activeOperation.operationId)
+    dismissedRef.current.set(activeOperation.operationId, Date.now())
     setActiveOperation(null)
     setError('')
   }
@@ -89,7 +105,7 @@ export default function HardwareDemo() {
       return
     }
 
-    dismissedRef.current.add(activeOperation.operationId)
+    dismissedRef.current.delete(activeOperation.operationId)
     setActiveOperation(null)
     setIsClosing(false)
 
@@ -139,7 +155,7 @@ export default function HardwareDemo() {
           {isClosing ? '關櫃中...' : '關閉櫃門'}
         </button>
 
-        <p className="hw-note">按下 X 僅會關閉此視窗，櫃門仍維持開啟狀態。</p>
+        <p className="hw-note">按下 X 僅會暫時關閉此視窗，櫃門仍維持開啟，稍後會再次提醒。</p>
       </div>
     </div>
   )
