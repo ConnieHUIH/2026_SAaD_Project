@@ -1,9 +1,9 @@
 import './MapArea.css'
-import { MapContainer, TileLayer, GeoJSON, Marker, ZoomControl } from 'react-leaflet'
+import { useEffect, useState } from 'react'
+import { MapContainer, TileLayer, GeoJSON, Marker, ZoomControl, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import L from 'leaflet'
-import mrtLine from '../../../data/mrtLine.json'
 import { getStatus } from '../../../utils/lockers'
+import { wgs84GeoJson } from '../../../utils/convertGeoJson'
 
 // 依滿位程度選顏色:0 綠 / 1 黃 / 2 橘 / 3 紅
 const COLOR_NAMES = ['green', 'yellow', 'orange', 'red']
@@ -48,34 +48,55 @@ const getIcon = (level, size) => {
       opacity:0.85
     };
   };
+function ZoomLevelListener({ onZoomChange }) {
+  const map = useMap()
+
+  useEffect(() => {
+    const updateZoom = () => onZoomChange(map.getZoom())
+
+    updateZoom()
+    map.on('zoomend', updateZoom)
+
+    return () => {
+      map.off('zoomend', updateZoom)
+    }
+  }, [map, onZoomChange])
+
+  return null
+}
+
+const STATION_LABEL_ZOOM = 14
 
 export default function MapArea({ stores, selectedStore, onSelect, onOpenModal}) {
+  
+  const [zoom, setZoom] = useState(13)
   // 設定中心點座標
-  const center = selectedStore ? [selectedStore.lat, selectedStore.lng] : [25.06265068, 121.54049683] // 預設中心
+  const center = [25.06265068, 121.54049683] // 預設中心
 
   return (
     <div className="map-area" onClick={(e) => e.stopPropagation()}>
       {/* key 改變時地圖會重建,才會移到新選的站點 */}      
     <MapContainer 
-      key={selectedStore? selectedStore.id : 'default'}
       center={center} 
       zoom={13} 
       zoomControl={false}
       style={{ height: '100%', width: '100%' }}
     >
+        <ZoomLevelListener onZoomChange={setZoom} />
 
         {/* OpenStreetMap底圖 */}
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           referrerPolicy="origin"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          opacity={0.6}
         />
         {/* Map控制Zoom畫面大小的+-功能列(位置) */}
         <ZoomControl position="bottomright" />
 
         {/* 渲染捷運線*/}
         <GeoJSON
-          data = {mrtLine}
+          data = {wgs84GeoJson}
           style = {geojsonMarker}
         />
 
@@ -88,11 +109,24 @@ export default function MapArea({ stores, selectedStore, onSelect, onOpenModal})
               key={store.id}
               position={[store.lat, store.lng]}
               icon={getIcon(level, isSelected ? 42 : 35)}
-              eventHandlers={{ click: () => {
-                if (selectedStore?.id === store.id) onOpenModal(store)
-                else onSelect(store)
-              } }}
-            />
+              eventHandlers={{ 
+                click: () => {
+                onSelect(store)
+                onOpenModal(store)
+              } 
+            }}
+            >
+            {zoom >= STATION_LABEL_ZOOM && (
+                <Tooltip
+                  permanent
+                  direction="top"
+                  offset={[0, -20]}
+                  className="station-name-tooltip"
+                >
+                  {store.name}
+                </Tooltip>
+            )}
+            </Marker>
           )
         })}
       </MapContainer>
