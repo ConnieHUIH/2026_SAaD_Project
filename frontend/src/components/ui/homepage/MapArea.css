@@ -7,3 +7,18 @@
   overflow: hidden;
   padding: 0;
 }
+
+.station-name-tooltip {
+  border: none;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #222;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 6px;
+}
+
+.station-name-tooltip::before {
+  display: none;
+}

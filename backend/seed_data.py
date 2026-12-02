@@ -20,8 +20,8 @@ STATIONS = [
         "name": "台北車站",
         "address": "臺北市中正區黎明里忠孝西路1段49號",
         "line": "BL 板南線 / R 淡水信義線",
-        "lat": 25.04778,
-        "lng": 121.51722,
+        "lat": 25.046180,
+        "lng": 121.517475,
         "service_start": MRT_SERVICE_START,
         "service_end": MRT_SERVICE_END,
         "zones": [
@@ -36,8 +36,8 @@ STATIONS = [
         "name": "松山機場站",
         "address": "臺北市松山區敦化北路338號",
         "line": "BR 文湖線",
-        "lat": 25.069722,
-        "lng": 121.5525,
+        "lat": 25.063081,
+        "lng": 121.551614,
         "service_start": MRT_SERVICE_START,
         "service_end": MRT_SERVICE_END,
         "zones": [
@@ -50,8 +50,8 @@ STATIONS = [
         "name": "台北小巨蛋站",
         "address": "臺北市松山區南京東路4段10之1號",
         "line": "G 松山新店線",
-        "lat": 25.051685,
-        "lng": 121.551499,
+        "lat": 25.051657,
+        "lng": 121.551496,
         "service_start": MRT_SERVICE_START,
         "service_end": MRT_SERVICE_END,
         "zones": [
@@ -64,8 +64,8 @@ STATIONS = [
         "name": "國父紀念館站",
         "address": "臺北市信義區忠孝東路四段400號 B1",
         "line": "BL 板南線",
-        "lat": 25.045556,
-        "lng": 121.559722,
+        "lat": 25.041334,
+        "lng": 121.557392,
         "service_start": MRT_SERVICE_START,
         "service_end": MRT_SERVICE_END,
         "zones": [

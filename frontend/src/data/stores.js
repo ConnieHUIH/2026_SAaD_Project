@@ -9,8 +9,8 @@ export const STORES = [
       { name: '1 區: M3出口往臺鐵無障礙坡道旁', large: { total: 70, used: 16 }, small: { total: 42, used: 21 } },
       { name: '2 區: 捷運高鐵連通處', large: { total: 8, used: 3 },   small: { total: 20, used: 13 } }
     ],
-    lat: 25.04778,
-    lng: 121.51722,
+    lat: 25.046180,
+    lng: 121.517475,
   },
   {
     id: 'store-songshan-airport',
@@ -20,8 +20,8 @@ export const STORES = [
     zones: [
       { name: '主區', large: { total: 2, used: 2 }, small: { total: 8, used: 4 } }
     ],
-    lat: 25.069722,
-    lng: 121.5525,
+    lat: 25.063081,
+    lng: 121.551614,
   },
   {
     id: 'store-taipei-arena',
@@ -31,8 +31,8 @@ export const STORES = [
     zones: [
       { name: '主區', large: { total: 6, used: 0 }, small: { total: 20, used: 1 } }
     ],
-    lat: 25.051685,
-    lng: 121.551499,
+    lat: 25.051657,
+    lng: 121.551496,
   },
   {
     id: 'store-memorial-hall',
@@ -42,8 +42,8 @@ export const STORES = [
     zones: [
       { name: '主區', large: { total: 12, used: 6 }, small: { total: 40, used: 16 } }
     ],
-    lat: 25.045556,
-    lng: 121.559722,
+    lat: 25.041334,
+    lng: 121.557392,
   }
 ]
 
