@@ -18,6 +18,7 @@ from init_db import init_db, upgrade_db
 from admin import router as admin_router
 from auth import router as auth_router
 from reservations import router as reservations_router
+from notifications import router as notifications_router
 from settings import get_settings
 from rules import (billable_hours, calculate_amount, fmt, to_local_naive,
                    validate_booking_time, validate_time_range)
@@ -66,6 +67,7 @@ async def limit_body_size(request: Request, call_next):
 # 登入相關 API 寫在 auth.py，預約相關寫在 reservations.py
 app.include_router(auth_router)
 app.include_router(reservations_router)
+app.include_router(notifications_router)
 app.include_router(admin_router)
 
 

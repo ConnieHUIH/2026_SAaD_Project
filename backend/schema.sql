@@ -6,6 +6,8 @@
 
 PRAGMA foreign_keys = ON;
 
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS locker_operations;
 DROP TABLE IF EXISTS admin_logs;
 DROP TABLE IF EXISTS system_settings;
 DROP TABLE IF EXISTS user_status;
@@ -276,3 +278,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_locker_operations_one_open
 -- 查詢訂單的櫃門操作紀錄
 CREATE INDEX IF NOT EXISTS idx_locker_operations_reservation
     ON locker_operations (reservation_id, id);
+
+
+-- =============================================================
+-- 通知中心：預約成功、開始前提醒、扣款、結束前提醒、逾時扣款警告（見 notifications.py）
+-- 同一筆訂單同一種通知只會有一則（UNIQUE）；read_at 有值代表已讀
+-- =============================================================
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reservation_id  INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+    type            TEXT NOT NULL
+                    CHECK (type IN ('created', 'before_start', 'charged', 'before_end', 'overdue')),
+    title           TEXT NOT NULL,
+    body            TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    read_at         TEXT,
+    UNIQUE (reservation_id, type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id, created_at);

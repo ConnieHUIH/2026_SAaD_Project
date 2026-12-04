@@ -37,9 +37,28 @@ def upgrade_db():
         conn.executescript(upgrade_sql)
         conn.execute("PRAGMA journal_mode = WAL")
         ensure_admin_account(conn)
+        sync_stations(conn)
         conn.commit()
     finally:
         conn.close()
+
+
+def sync_stations(conn):
+    """
+    每次啟動，把 seed_data.py 裡站點的名稱、地址、線路、座標、服務時間同步到資料庫（以 id 對應）。
+    以前這些資料只在「建立資料庫」那一次寫入，之後改 seed_data.py 的座標，
+    畫面上的站點位置不會變（首頁的站點是從後端 /api/stations 讀的）。
+    只更新這幾個欄位，不動訂單、櫃位等資料，所以不會清空資料。
+    """
+    for station in STATIONS:
+        conn.execute(
+            """UPDATE stations
+               SET name = ?, address = ?, line = ?, lat = ?, lng = ?,
+                   service_start = ?, service_end = ?
+               WHERE id = ?""",
+            (station["name"], station["address"], station["line"], station["lat"], station["lng"],
+             station["service_start"], station["service_end"], station["id"]),
+        )
 
 
 def ensure_admin_account(conn):
@@ -81,7 +100,7 @@ def init_db():
                 """
                 INSERT INTO payment_methods (code, name, sort_order, enabled)
                 VALUES (?, ?, ?, 1)
-                INSERT OR REPLACE(code) DO UPDATE SET
+                ON CONFLICT(code) DO UPDATE SET
                     name = excluded.name,
                     sort_order = excluded.sort_order,
                     enabled = 1

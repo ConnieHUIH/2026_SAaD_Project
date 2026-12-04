@@ -17,8 +17,23 @@
   font-size: 12px;
   font-weight: 600;
   padding: 3px 6px;
+  white-space: nowrap;
+  pointer-events: none;   /* 標籤不擋圖釘的點擊 */
 }
 
 .station-name-tooltip::before {
   display: none;
+}
+
+/* 捷運線外框:淺色模式白色、深色模式深灰 */
+.line-casing {
+  stroke: #ffffff;
+}
+[data-theme="dark"] .line-casing {
+  stroke: #1f2933;
+}
+
+/* 發光模式(USE_GLOW = true 才會用到);原本寫了兩個 filter,後面的會蓋掉前面的,這裡只留一個 */
+.glow-line {
+  filter: drop-shadow(0 0 6px #7da6c3);
 }
