@@ -1,4 +1,5 @@
 import './MapArea.css'
+import L from 'leaflet'
 import { useEffect, useState } from 'react'
 import { MapContainer, TileLayer, GeoJSON, Marker, ZoomControl, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -7,6 +8,9 @@ import { wgs84GeoJson } from '../../../utils/convertGeoJson'
 
 // 依滿位程度選顏色:0 綠 / 1 黃 / 2 橘 / 3 紅
 const COLOR_NAMES = ['green', 'yellow', 'orange', 'red']
+
+// 捷運線要不要加光暈:false = 乾淨(白色外框 + 線色),true = 原本的發光效果
+const USE_GLOW = false
 
 // 圖示快取:同顏色同大小只建立一次
 const iconCache = {}
@@ -41,13 +45,48 @@ const getIcon = (level, size) => {
     '環狀線' : "#FFDB00",
     '信義線東延段' : "#C48C31",
   }
+
+  // 線不接收滑鼠事件(interactive: false):點線等於點地圖,不會出現手指游標或擋住圖釘
   const geojsonMarker = (feature) => {
     return {
       color: LINE_COLORS[feature.properties.RouteName] || '#888',
-      weight: 5,
-      opacity:0.85
+      weight: 3.5,
+      opacity: 1,
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false,
+      className: USE_GLOW ? 'glow-line' : 'line-main'
     };
   };
+
+const casingStyle = () => ({
+  weight: 6.5,
+  opacity: 1,
+  lineCap: 'round',
+  lineJoin: 'round',
+  interactive: false,
+  className: 'line-casing'
+});
+
+
+const outerGlowStyle = (feature) => ({
+  color: LINE_COLORS[feature.properties.RouteName] || '#888',
+  weight: 12,
+  opacity: 0.22,
+  lineCap: 'round',
+  lineJoin: 'round',
+  interactive: false
+});
+
+const innerGlowStyle = (feature) => ({
+  color: LINE_COLORS[feature.properties.RouteName] || '#888',
+  weight: 7,
+  opacity: 0.5,
+  lineCap: 'round',
+  lineJoin: 'round',
+  interactive: false
+});
+
 function ZoomLevelListener({ onZoomChange }) {
   const map = useMap()
 
@@ -94,8 +133,17 @@ export default function MapArea({ stores, selectedStore, onSelect, onOpenModal})
         {/* Map控制Zoom畫面大小的+-功能列(位置) */}
         <ZoomControl position="bottomright" />
 
-        {/* 渲染捷運線*/}
+        {/* 渲染捷運線:後渲染的在上面,所以順序是 外框/光暈 → 線 */}
+        {USE_GLOW ? (
+          <>
+            <GeoJSON key="outer" data={wgs84GeoJson} style={outerGlowStyle} />
+            <GeoJSON key="inner" data={wgs84GeoJson} style={innerGlowStyle} />
+          </>
+        ) : (
+          <GeoJSON key="casing" data={wgs84GeoJson} style={casingStyle} />
+        )}
         <GeoJSON
+          key="line"
           data = {wgs84GeoJson}
           style = {geojsonMarker}
         />
@@ -109,6 +157,7 @@ export default function MapArea({ stores, selectedStore, onSelect, onOpenModal})
               key={store.id}
               position={[store.lat, store.lng]}
               icon={getIcon(level, isSelected ? 42 : 35)}
+              zIndexOffset={isSelected ? 1000 : 0}   // 選到的站點圖釘蓋在其他上面
               eventHandlers={{ 
                 click: () => {
                 onSelect(store)
@@ -116,7 +165,8 @@ export default function MapArea({ stores, selectedStore, onSelect, onOpenModal})
               } 
             }}
             >
-            {zoom >= STATION_LABEL_ZOOM && (
+            {/* 縮放夠大時顯示站名;選到的站點縮小時也顯示,其他站點縮小時不顯示,避免標籤擠在一起 */}
+            {(zoom >= STATION_LABEL_ZOOM || isSelected) && (
                 <Tooltip
                   permanent
                   direction="top"
