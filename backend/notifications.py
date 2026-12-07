@@ -12,8 +12,10 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel
 
-from auth import require_user
+from admin import log as admin_log
+from auth import require_admin, require_user
 from rules import fmt, parse, pickup_deadline, to_iso
 from reservations import DETAIL_BASE_SQL, run_read, run_write
 
@@ -31,7 +33,14 @@ TYPE_LABEL = {
     "charged": "扣款通知",
     "before_end": "租借提醒",
     "overdue": "逾時扣款警告",
+    # 管理者手動發送的通知（見檔案最下面 admin-send）
+    "ops": "營運通知",
+    "storage": "寄物託管",
+    "change": "預約變動",
+    "other": "其他通知",
 }
+ADMIN_TYPES = ("ops", "storage", "change", "other")
+MAX_ADMIN_MESSAGE = 500
 
 
 def _t(dt):
@@ -117,7 +126,7 @@ def to_item(row):
 
 LIST_SQL = """
 SELECT n.*, r.order_no FROM notifications n
-JOIN reservations r ON r.id = n.reservation_id
+LEFT JOIN reservations r ON r.id = n.reservation_id
 WHERE n.user_id = ? ORDER BY n.created_at DESC, n.id DESC LIMIT ?
 """
 
@@ -175,6 +184,44 @@ def mark_read(notification_id: int, authorization: Optional[str] = Header(None))
             raise HTTPException(status_code=404, detail="找不到這則通知")
         conn.execute("UPDATE notifications SET read_at = COALESCE(read_at, ?) WHERE id = ?",
                      (fmt(now), notification_id))
+        return {"ok": True}
+
+    return run_write(work)
+
+
+# -------------------------------------------------------------
+# 管理者發送通知（後台「訂單管理」→ 信件）
+# -------------------------------------------------------------
+
+class AdminNoticeBody(BaseModel):
+    orderNo: str      # 要通知哪一筆訂單的使用者
+    category: str     # 'ops' 營運通知 | 'storage' 寄物託管 | 'change' 預約變動 | 'other' 其他
+    message: str      # 內文（純文字，最多 500 字）
+
+
+@router.post("/admin-send")
+def admin_send(body: AdminNoticeBody, authorization: Optional[str] = Header(None)):
+    """管理者對某筆訂單的使用者發一則通知，出現在對方的通知中心。只有管理者可以呼叫。"""
+    if body.category not in ADMIN_TYPES:
+        raise HTTPException(status_code=400, detail="請選擇通知類別")
+    message = (body.message or "").strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="請輸入通知內容")
+    if len(message) > MAX_ADMIN_MESSAGE:
+        raise HTTPException(status_code=400, detail=f"通知內容最多 {MAX_ADMIN_MESSAGE} 個字")
+
+    def work(conn, now):
+        admin = require_admin(conn, authorization)
+        r = conn.execute("SELECT id, user_id FROM reservations WHERE order_no = ?",
+                         (body.orderNo,)).fetchone()
+        if r is None:
+            raise HTTPException(status_code=404, detail="找不到這筆訂單")
+        label = TYPE_LABEL[body.category]
+        conn.execute(
+            "INSERT INTO notifications (user_id, reservation_id, type, title, body, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (r["user_id"], r["id"], body.category, label, message, fmt(now)))
+        admin_log(conn, admin, now, "notify_send", f"order:{body.orderNo}", f"類別：{label}")
         return {"ok": True}
 
     return run_write(work)

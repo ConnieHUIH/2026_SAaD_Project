@@ -146,6 +146,10 @@ export default function AdminPage() {
   // 取消訂單並釋出櫃位
   const handleCancelOrder = (orderNo) => act(`/api/admin/orders/${orderNo}/cancel`, 'POST')
 
+  // 管理者發送通知給訂單使用者（出現在對方的通知中心）
+  const handleSendNotice = (orderNo, category, message) =>
+    act('/api/notifications/admin-send', 'POST', { orderNo, category, message })
+
   // 旅客領回保管品結案
   const handleProcessClaim = (storageId, remark) =>
     act(`/api/admin/storage/${storageId}/claim`, 'POST', { remark })
@@ -369,6 +373,7 @@ export default function AdminPage() {
               selectedStation={selectedStation}
               onStationChange={setSelectedStation}
               onCancelOrder={handleCancelOrder}
+              onSendNotice={handleSendNotice}
               showToast={showToast}
             />
           )}
