@@ -7,10 +7,17 @@ export default function OrdersTab({
   onStationChange,
   onCancelOrder,
   showToast,
+  onSendNotice,
 }) {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedStatus, setSelectedStatus] = useState('all')
   const [selectedOrder, setSelectedOrder] = useState(null)
+
+  // 發送通知彈窗
+  const [noticeOrder, setNoticeOrder] = useState(null)
+  const [noticeType, setNoticeType] = useState('')
+  const [noticeText, setNoticeText] = useState('')
+  const [sending, setSending] = useState(false)
 
   // 訂單狀態過濾
   const filteredOrders = orders.filter((o) => {
@@ -85,6 +92,37 @@ export default function OrdersTab({
         showToast(`訂單【${order.orderNo}】已成功取消並釋出櫃位！`)
         setSelectedOrder(null)
       }
+    }
+  }
+
+  const NOTICE_TYPES = [
+    { value: 'ops', label: '營運通知', hint: '例如關站時間' },
+    { value: 'storage', label: '寄物託管', hint: '例如寄物即將移出，請盡快領取' },
+    { value: 'change', label: '預約變動', hint: '例如櫃位故障' },
+    { value: 'other', label: '其他', hint: '' },
+  ]
+  const MAX_NOTICE = 500
+
+  const openNotice = (order) => {
+    setNoticeOrder(order)
+    setNoticeType('')
+    setNoticeText('')
+  }
+
+  const closeNotice = () => {
+    if (sending) return
+    setNoticeOrder(null)
+  }
+
+  const handleSendNotice = async () => {
+    if (!noticeType) return showToast('請選擇通知類別')
+    if (!noticeText.trim()) return showToast('請輸入通知內容')
+    setSending(true)
+    const ok = await onSendNotice(noticeOrder.orderNo, noticeType, noticeText.trim())
+    setSending(false)
+    if (ok) {
+      showToast(`已發送通知給 ${noticeOrder.userName}`)
+      setNoticeOrder(null)
     }
   }
 
@@ -163,13 +201,14 @@ export default function OrdersTab({
                 <th>金額 (含逾時)</th>
                 <th>付款方式</th>
                 <th>訂單狀態</th>
+                <th>通知</th>
                 <th style={{ textAlign: 'center' }}>操作</th>
               </tr>
             </thead>
             <tbody>
               {filteredOrders.length === 0 ? (
                 <tr>
-                  <td colSpan="8" style={{ textAlign: 'center', padding: '36px', color: 'var(--text-muted)' }}>
+                  <td colSpan="9" style={{ textAlign: 'center', padding: '36px', color: 'var(--text-muted)' }}>
                     查無符合條件的預約訂單
                   </td>
                 </tr>
@@ -201,6 +240,15 @@ export default function OrdersTab({
                       </td>
                       <td>{getPaymentMethodName(order.paymentMethod)}</td>
                       <td>{getStatusBadge(order.status)}</td>
+                      <td style={{ textAlign: 'center' }}>
+                        <button
+                          className="btn-secondary-admin"
+                          style={{ padding: '4px 10px', fontSize: '12px' }}
+                          onClick={() => openNotice(order)}
+                        >
+                          寄信
+                        </button>
+                      </td>
                       <td style={{ textAlign: 'center' }}>
                         <button
                           className="btn-secondary-admin"
@@ -296,6 +344,103 @@ export default function OrdersTab({
               )}
               <button className="btn-secondary-admin" onClick={() => setSelectedOrder(null)}>
                 關閉
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 發送通知彈窗：訊息會出現在該訂單使用者的通知中心 */}
+      {noticeOrder && (
+        <div className="modal-overlay" onClick={closeNotice}>
+          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">通知發送</h3>
+              <button className="modal-close-btn" onClick={closeNotice}>
+                ✕
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                收件人：<strong style={{ color: 'var(--text)' }}>{noticeOrder.userName}</strong>
+                （訂單 {noticeOrder.orderNo}）
+              </div>
+
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>通知類別</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {NOTICE_TYPES.map((t) => (
+                    <label
+                      key={t.value}
+                      title={t.hint}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 12px',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        fontSize: '13px',
+                        border: `1px solid ${noticeType === t.value ? '#007bff' : 'var(--border)'}`,
+                        backgroundColor: noticeType === t.value ? 'rgba(0,123,255,0.08)' : 'transparent',
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="notice-type"
+                        value={t.value}
+                        checked={noticeType === t.value}
+                        onChange={() => setNoticeType(t.value)}
+                      />
+                      {t.label}
+                    </label>
+                  ))}
+                </div>
+                {noticeType && (
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>
+                    {NOTICE_TYPES.find((t) => t.value === noticeType)?.hint}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>通知內容</div>
+                <textarea
+                  value={noticeText}
+                  onChange={(e) => setNoticeText(e.target.value.slice(0, MAX_NOTICE))}
+                  rows={5}
+                  placeholder="請輸入要通知使用者的內容..."
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '10px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border)',
+                    backgroundColor: 'var(--bg)',
+                    color: 'var(--text)',
+                    fontSize: '14px',
+                    fontFamily: 'inherit',
+                    resize: 'vertical',
+                  }}
+                />
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', textAlign: 'right' }}>
+                  {noticeText.length} / {MAX_NOTICE}
+                </div>
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button className="btn-secondary-admin" onClick={closeNotice} disabled={sending}>
+                取消
+              </button>
+              <button
+                className="btn-danger-admin"
+                style={{ backgroundColor: '#007bff', borderColor: '#007bff' }}
+                onClick={handleSendNotice}
+                disabled={sending}
+              >
+                {sending ? '送出中...' : '送出'}
               </button>
             </div>
           </div>

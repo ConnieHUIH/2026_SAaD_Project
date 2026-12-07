@@ -1,10 +1,18 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import {
   ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
   Tooltip,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Legend,
+  AreaChart,
+  Area,
 } from 'recharts'
 
 // 操作紀錄（admin_logs）的動作名稱
@@ -24,6 +32,15 @@ const pad = (n) => String(n).padStart(2, '0')
 const todayString = () => {
   const d = new Date()
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+const currentMonthString = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+}
+const getDaysInMonth = (yearMonth) => {
+  const [y, m] = yearMonth.split('-').map(Number)
+  if (!y || !m) return 31
+  return new Date(y, m, 0).getDate()
 }
 
 const calcRate = (part, total) => (total > 0 ? Math.round((part / total) * 1000) / 10 : 0)
@@ -52,6 +69,8 @@ export default function DashboardTab({
   onNavigateTab,
 }) {
   const [selectedDate, setSelectedDate] = useState(todayString)
+  const [selectedMonth, setSelectedMonth] = useState(currentMonthString)
+  const [monthlyTab, setMonthlyTab] = useState('service') // 'service' | 'orders' | 'revenue'
   const threshold = settings?.autoMoveThresholdHours ?? 24
 
   // 篩選站點資料（若有選定特定站點）
@@ -95,6 +114,108 @@ export default function DashboardTab({
   // 營收情況：選定日期累計營收 vs 總累計營收
   const dayRevenue = dayOrders.reduce((sum, o) => sum + calcOrderRevenue(o), 0)
   const totalRevenue = activeOrders.reduce((sum, o) => sum + calcOrderRevenue(o), 0)
+
+  // 月紀錄統計（選定月份，預設為本月）
+  const targetMonth = selectedMonth || currentMonthString()
+  const monthOrders = useMemo(
+    () => activeOrders.filter((o) => (o.createdAt || '').startsWith(targetMonth)),
+    [activeOrders, targetMonth]
+  )
+
+const monthStats = useMemo(() => {
+    const total = monthOrders.length
+    const used = monthOrders.filter((o) => o.status === 'completed').length
+    const cancelled = monthOrders.filter((o) => o.status === 'cancelled').length
+    const overdue = monthOrders.filter((o) => isOverdueOrder(o.status)).length
+    const active = monthOrders.filter((o) => isActiveOrder(o.status)).length
+    const revenue = monthOrders.reduce((sum, o) => sum + calcOrderRevenue(o), 0)
+
+    const daysCount = getDaysInMonth(targetMonth)
+    const dailySeries = Array.from({ length: daysCount }, (_, idx) => {
+      const dayNum = idx + 1
+      const dateStr = `${targetMonth}-${pad(dayNum)}`
+      const rows = monthOrders.filter((o) => (o.createdAt || '').startsWith(dateStr))
+      return {
+        date: dateStr,
+        label: `${pad(dayNum)}日`,
+        total: rows.length,
+        used: rows.filter((o) => o.status === 'completed').length,
+        cancelled: rows.filter((o) => o.status === 'cancelled').length,
+        overdue: rows.filter((o) => isOverdueOrder(o.status)).length,
+        active: rows.filter((o) => isActiveOrder(o.status)).length,
+        revenue: rows.reduce((sum, o) => sum + calcOrderRevenue(o), 0),
+      }
+    })
+
+    const maxDayRevenueItem = dailySeries.reduce(
+      (best, cur) => (cur.revenue > best.revenue ? cur : best),
+      { label: '-', revenue: 0 }
+    )
+    const avgDailyRevenue = daysCount > 0 ? Math.round(revenue / daysCount) : 0
+
+    // 24 小時尖峰時段統計（解析 YYYY-MM-DD HH:mm 或 ISO 時間字串中的小時）
+    const hourCounts = Array(24).fill(0)
+    monthOrders.forEach((o) => {
+      const timeSource = o.createdAt || o.depositedAt || ''
+      const match = timeSource.match(/(?:T|\s)(\d{2}):/)
+      if (match) {
+        const h = Number(match[1])
+        if (h >= 0 && h < 24) hourCounts[h] += 1
+      }
+    })
+
+    // 找出訂單量前 3 高的尖峰小時（僅在有訂單時標記）
+    const rankedHours = hourCounts
+      .map((count, hour) => ({ hour, count }))
+      .filter((item) => item.count > 0)
+      .sort((a, b) => b.count - a.count)
+
+    const top3Hours = new Set(rankedHours.slice(0, 3).map((item) => item.hour))
+    const peakHourItem = rankedHours[0] || { hour: null, count: 0 }
+
+    const hourlySeries = hourCounts.map((count, hour) => ({
+      hour,
+      label: `${pad(hour)}:00`,
+      rangeLabel: `${pad(hour)}:00 - ${pad(hour)}:59`,
+      count,
+      isPeak: top3Hours.has(hour),
+    }))
+
+    // 找出連續 3 小時訂單總和最高的熱門時段區間
+    let bestWindowStart = 0
+    let bestWindowCount = 0
+    for (let h = 0; h < 24; h += 1) {
+      const sum3 = hourCounts[h] + hourCounts[(h + 1) % 24] + hourCounts[(h + 2) % 24]
+      if (sum3 > bestWindowCount) {
+        bestWindowCount = sum3
+        bestWindowStart = h
+      }
+    }
+
+    return {
+      total,
+      used,
+      cancelled,
+      overdue,
+      active,
+      usedRate: calcRate(used, total),
+      cancelledRate: calcRate(cancelled, total),
+      overdueRate: calcRate(overdue, total),
+      activeRate: calcRate(active, total),
+      revenue,
+      avgDailyRevenue,
+      maxDayRevenueItem,
+      dailySeries,
+      hourlySeries,
+      peakHourItem,
+      peakShareRate: calcRate(peakHourItem.count, total),
+      bestWindowLabel:
+        bestWindowCount > 0
+          ? `${pad(bestWindowStart)}:00 - ${pad((bestWindowStart + 3) % 24)}:00`
+          : '-',
+      bestWindowCount,
+    }
+  }, [monthOrders, targetMonth])
 
   // 各站使用率計算
   const stationStats = stations.map((st) => {
@@ -182,6 +303,13 @@ export default function DashboardTab({
 
   events.sort((a, b) => (b.at || '').localeCompare(a.at || ''))
   const feed = [...alerts, ...events.slice(0, 8)]
+
+  const tabItems = [
+    { key: 'service', label: '服務數據' },
+    { key: 'orders', label: '訂單數量' },
+    { key: 'revenue', label: '營收情況' },
+    { key: 'peak', label: '尖峰時段' }
+  ]
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -469,6 +597,298 @@ export default function DashboardTab({
         </div>
       </div>
 
+      {/* 本日服務數據下方：月紀錄（Tab 切換：服務數據 / 訂單數量 / 營收情況） */}
+      <div className="admin-card">
+        <div className="admin-card-header" style={{ flexWrap: 'wrap', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <h2 className="admin-card-title">月紀錄</h2>
+            <div
+              role="tablist"
+              aria-label="月紀錄切換"
+              style={{
+                display: 'inline-flex',
+                backgroundColor: 'var(--bg)',
+                border: '1px solid var(--border)',
+                borderRadius: '8px',
+                padding: '3px',
+                gap: '4px',
+              }}
+            >
+              {tabItems.map((tab) => {
+                const active = monthlyTab === tab.key
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setMonthlyTab(tab.key)}
+                    style={{
+                      padding: '4px 12px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      fontSize: '12px',
+                      fontWeight: active ? '600' : '400',
+                      cursor: 'pointer',
+                      backgroundColor: active ? '#7da6c3' : 'transparent',
+                      color: active ? '#ffffff' : 'var(--text-muted)',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <input
+              type="month"
+              value={targetMonth}
+              max={currentMonthString()}
+              onChange={(e) => setSelectedMonth(e.target.value || currentMonthString())}
+              aria-label="選擇統計月份"
+              style={{
+                height: '30px',
+                padding: '0 8px',
+                borderRadius: '6px',
+                border: '1px solid var(--border)',
+                backgroundColor: 'var(--bg)',
+                color: 'var(--text)',
+                fontSize: '12px',
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+              }}
+            />
+            {targetMonth !== currentMonthString() && (
+              <button
+                type="button"
+                className="btn-secondary-admin"
+                style={{ fontSize: '12px', padding: '4px 8px' }}
+                onClick={() => setSelectedMonth(currentMonthString())}
+              >
+                回本月
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Tab 1：服務數據 */}
+        {monthlyTab === 'service' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                gap: '10px',
+              }}
+            >
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>本月訂單總數</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: 'var(--text)', marginTop: '4px' }}>
+                  {monthStats.total} <span style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--text-muted)' }}>筆</span>
+                </div>
+              </div>
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>本月使用率</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#28a745', marginTop: '4px' }}>
+                  {monthStats.usedRate}% <span style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--text-muted)' }}>({monthStats.used} 筆)</span>
+                </div>
+              </div>
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>本月取消率</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#6c757d', marginTop: '4px' }}>
+                  {monthStats.cancelledRate}% <span style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--text-muted)' }}>({monthStats.cancelled} 筆)</span>
+                </div>
+              </div>
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>本月逾期／逾時率</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#dc3545', marginTop: '4px' }}>
+                  {monthStats.overdueRate}% <span style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--text-muted)' }}>({monthStats.overdue} 筆)</span>
+                </div>
+              </div>
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>本月進行中</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#7da6c3', marginTop: '4px' }}>
+                  {monthStats.activeRate}% <span style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--text-muted)' }}>({monthStats.active} 筆)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 2：訂單數量 */}
+        {monthlyTab === 'orders' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ width: '100%', height: '220px' }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthStats.dailySeries} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+                  <Tooltip
+                    formatter={(val, name) => [`${val} 筆`, name]}
+                    labelFormatter={(label) => `${targetMonth} ${label}`}
+                    contentStyle={{
+                      backgroundColor: 'var(--card-bg)',
+                      border: '1px solid var(--border)',
+                      borderRadius: '8px',
+                      color: 'var(--text)',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  <Bar dataKey="used" name="使用數量" stackId="a" fill="#28a745" />
+                  <Bar dataKey="active" name="進行數量" stackId="a" fill="#7da6c3" />
+                  <Bar dataKey="cancelled" name="取消數量" stackId="a" fill="#6c757d" />
+                  <Bar dataKey="overdue" name="逾期數量" stackId="a" fill="#dc3545" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3：營收情況 */}
+        {monthlyTab === 'revenue' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                gap: '10px',
+              }}
+            >
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>本月累計營收</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#28a745', marginTop: '4px' }}>
+                  NT$ {monthStats.revenue.toLocaleString()}
+                </div>
+              </div>
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>本月日均營收</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#7da6c3', marginTop: '4px' }}>
+                  NT$ {monthStats.avgDailyRevenue.toLocaleString()}
+                </div>
+              </div>
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>單日最高營收</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: 'var(--text)', marginTop: '4px' }}>
+                  NT$ {monthStats.maxDayRevenueItem.revenue.toLocaleString()}{' '}
+                  <span style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--text-muted)' }}>
+                    ({monthStats.maxDayRevenueItem.label})
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ width: '100%', height: '200px' }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={monthStats.dailySeries} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+                  <YAxis tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+                  <Tooltip
+                    formatter={(val) => [`NT$ ${Number(val).toLocaleString()}`, '當日營收']}
+                    labelFormatter={(label) => `${targetMonth} ${label}`}
+                    contentStyle={{
+                      backgroundColor: 'var(--card-bg)',
+                      border: '1px solid var(--border)',
+                      borderRadius: '8px',
+                      color: 'var(--text)',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke="#7da6c3"
+                    fill="rgba(125, 166, 195, 0.25)"
+                    strokeWidth={2}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+      </div>
+
+{/* Tab 4：尖峰時段 */}
+        {monthlyTab === 'peak' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                gap: '10px',
+              }}
+            >
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>最尖峰小時</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#dc3545', marginTop: '4px' }}>
+                  {monthStats.peakHourItem.hour !== null
+                    ? `${pad(monthStats.peakHourItem.hour)}:00 - ${pad(monthStats.peakHourItem.hour)}:59`
+                    : '尚無資料'}
+                </div>
+              </div>
+
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>尖峰單小時訂單數</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: 'var(--text)', marginTop: '4px' }}>
+                  {monthStats.peakHourItem.count}{' '}
+                  <span style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--text-muted)' }}>
+                    筆（佔 {monthStats.peakShareRate}%）
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>最熱門連續 3 小時</div>
+                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#7da6c3', marginTop: '4px' }}>
+                  {monthStats.bestWindowLabel}{' '}
+                  {monthStats.bestWindowCount > 0 && (
+                    <span style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--text-muted)' }}>
+                      ({monthStats.bestWindowCount} 筆)
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ width: '100%', height: '220px' }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthStats.hourlySeries} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} interval={1} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
+                  <Tooltip
+                    formatter={(val, _name, item) => [
+                      `${val} 筆${item?.payload?.isPeak ? '（Top 3 尖峰）' : ''}`,
+                      '訂單數量',
+                    ]}
+                    labelFormatter={(_label, payload) => payload?.[0]?.payload?.rangeLabel || ''}
+                    contentStyle={{
+                      backgroundColor: 'var(--card-bg)',
+                      border: '1px solid var(--border)',
+                      borderRadius: '8px',
+                      color: 'var(--text)',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                    {monthStats.hourlySeries.map((entry) => (
+                      <Cell
+                        key={`hour-${entry.hour}`}
+                        fill={entry.isPeak ? '#dc3545' : '#7da6c3'}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+      
       {/* 下方兩欄：左側各站點即時容量與使用率，右側站務即時動態 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
         {/* 左側：各站點即時容量與使用率 */}
