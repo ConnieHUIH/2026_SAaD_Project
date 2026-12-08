@@ -149,8 +149,41 @@ export default function SettingsTab({ settings, onSaveSettings, showToast }) {
                 </div>
               </div>
 
+              <div className="modal-field">
+                <label>通知中心：租借開始前提醒 (分鐘)</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="number"
+                    min="5"
+                    max="180"
+                    value={formData.notifyBeforeStartMinutes}
+                    onChange={(e) => handleChange('notifyBeforeStartMinutes', Number(e.target.value))}
+                    required
+                  />
+                  <span>分鐘前，在使用者的通知中心提醒「租借即將開始」</span>
+                </div>
+              </div>
+
+              <div className="modal-field">
+                <label>通知中心：租借結束前提醒 (分鐘)</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="number"
+                    min="5"
+                    max="180"
+                    value={formData.notifyBeforeEndMinutes}
+                    onChange={(e) => handleChange('notifyBeforeEndMinutes', Number(e.target.value))}
+                    required
+                  />
+                  <span>分鐘前，提醒「租借即將結束，請準時取物」</span>
+                </div>
+              </div>
+
               <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)' }}>
                 ※ 免費取消與簡訊通知目前只儲存設定值，系統還沒有串接退款與簡訊服務。
+              </p>
+              <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)' }}>
+                ※ 逾期未取的警告通知，會在租借結束＋1 分鐘取件緩衝後自動送出。
               </p>
             </div>
           </div>

@@ -146,6 +146,12 @@ export default function AdminPage() {
   // 取消訂單並釋出櫃位
   const handleCancelOrder = (orderNo) => act(`/api/admin/orders/${orderNo}/cancel`, 'POST')
 
+  // 櫃位被前一位佔用的訂單：查詢可補償的選項／執行補償（延長租期或換櫃位）
+  const handleLoadCompensation = (orderNo, minutes) =>
+    apiRequest(`/api/admin/orders/${encodeURIComponent(orderNo)}/compensation?minutes=${minutes || 0}`)
+  const handleCompensate = (orderNo, body) =>
+    act(`/api/admin/orders/${encodeURIComponent(orderNo)}/compensate`, 'POST', body)
+
   // 管理者發送通知給訂單使用者（出現在對方的通知中心）
   const handleSendNotice = (orderNo, category, message) =>
     act('/api/notifications/admin-send', 'POST', { orderNo, category, message })
@@ -374,6 +380,8 @@ export default function AdminPage() {
               onStationChange={setSelectedStation}
               onCancelOrder={handleCancelOrder}
               onSendNotice={handleSendNotice}
+              onLoadCompensation={handleLoadCompensation}
+              onCompensate={handleCompensate}
               showToast={showToast}
             />
           )}

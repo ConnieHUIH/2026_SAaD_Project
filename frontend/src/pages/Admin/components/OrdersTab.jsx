@@ -8,10 +8,24 @@ export default function OrdersTab({
   onCancelOrder,
   showToast,
   onSendNotice,
+  onLoadCompensation,
+  onCompensate,
 }) {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedStatus, setSelectedStatus] = useState('all')
-  const [selectedOrder, setSelectedOrder] = useState(null)
+  // 只記訂單編號，內容每次從最新的 orders 找（後台每 30 秒自動更新，視窗內容才不會過期）
+  const [selectedOrderNo, setSelectedOrderNo] = useState(null)
+  const selectedOrder = orders.find((o) => o.orderNo === selectedOrderNo) || null
+  const setSelectedOrder = (order) => setSelectedOrderNo(order ? order.orderNo : null)
+
+  // 櫃位被前一位佔用：延長租期／換櫃位
+  const [compOrderNo, setCompOrderNo] = useState(null)
+  const compOrder = orders.find((o) => o.orderNo === compOrderNo) || null
+  const [compInfo, setCompInfo] = useState(null)
+  const [compMinutes, setCompMinutes] = useState(0)
+  const [compMode, setCompMode] = useState('extend')
+  const [compLocker, setCompLocker] = useState('')
+  const [compBusy, setCompBusy] = useState(false)
 
   // 發送通知彈窗
   const [noticeOrder, setNoticeOrder] = useState(null)
@@ -102,6 +116,55 @@ export default function OrdersTab({
     { value: 'other', label: '其他', hint: '' },
   ]
   const MAX_NOTICE = 500
+
+  // ---- 補償：延長租期／換櫃位 ----
+  const loadCompensation = async (orderNo, minutes) => {
+    setCompBusy(true)
+    const res = await onLoadCompensation(orderNo, minutes)
+    setCompBusy(false)
+    if (!res.ok) {
+      showToast(res.message || '查詢失敗')
+      return null
+    }
+    setCompInfo(res.data)
+    setCompMinutes(res.data.minutes)
+    // 不能延長（後面有人／超出營運時間）就預設改選換櫃位
+    setCompMode((prev) => (!res.data.canExtend && prev === 'extend' ? 'move' : prev))
+    setCompLocker((prev) =>
+      res.data.candidates.some((c) => String(c.id) === String(prev)) ? prev : (res.data.candidates[0]?.id ?? ''))
+    return res.data
+  }
+
+  const openCompensation = (order) => {
+    setCompOrderNo(order.orderNo)
+    setCompInfo(null)
+    setCompMode('extend')
+    setCompLocker('')
+    loadCompensation(order.orderNo, 0)
+  }
+
+  const closeCompensation = () => {
+    if (compBusy) return
+    setCompOrderNo(null)
+    setCompInfo(null)
+  }
+
+  const handleCompensate = async () => {
+    if (compMode === 'move' && !compLocker) return showToast('請選擇要更換的櫃位')
+    if (compMode === 'extend' && compMinutes < 1) return showToast('請輸入要延長的分鐘數')
+    setCompBusy(true)
+    const result = await onCompensate(compOrder.orderNo, {
+      mode: compMode,
+      extendMinutes: Number(compMinutes) || 0,
+      lockerId: compMode === 'move' ? Number(compLocker) : null,
+    })
+    setCompBusy(false)
+    if (result) {
+      showToast(`已處理：${result.detail}，並通知使用者。`)
+      setCompOrderNo(null)
+      setSelectedOrder(null)
+    }
+  }
 
   const openNotice = (order) => {
     setNoticeOrder(order)
@@ -239,7 +302,14 @@ export default function OrdersTab({
                         )}
                       </td>
                       <td>{getPaymentMethodName(order.paymentMethod)}</td>
-                      <td>{getStatusBadge(order.status)}</td>
+                      <td>
+                        {getStatusBadge(order.status)}
+                        {order.blockedByPrevious && (
+                          <div style={{ marginTop: '4px' }}>
+                            <span className="admin-tag tag-overdue">櫃位被前一位佔用</span>
+                          </div>
+                        )}
+                      </td>
                       <td style={{ textAlign: 'center' }}>
                         <button
                           className="btn-secondary-admin"
@@ -330,6 +400,19 @@ export default function OrdersTab({
                   </div>
                 )}
               </div>
+
+              {selectedOrder.blockedByPrevious && (
+                <div style={{ padding: '10px 12px', borderRadius: '8px', borderLeft: '4px solid #dc3545',
+                              backgroundColor: 'rgba(220, 53, 69, 0.08)', fontSize: '13px' }}>
+                  <strong style={{ color: '#dc3545' }}>櫃位被前一位使用者佔用：</strong>
+                  預約時段已開始，但上一位逾時還沒取出物品，這位使用者目前無法開櫃。
+                  <div style={{ marginTop: '8px' }}>
+                    <button className="btn-warning-admin" onClick={() => openCompensation(selectedOrder)}>
+                      補償處理（延長租期／換櫃位）
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="modal-footer">
@@ -344,6 +427,120 @@ export default function OrdersTab({
               )}
               <button className="btn-secondary-admin" onClick={() => setSelectedOrder(null)}>
                 關閉
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 補償處理彈窗 */}
+      {compOrder && (
+        <div className="modal-overlay" onClick={closeCompensation}>
+          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">補償處理：{compOrder.orderNo}</h3>
+              <button className="modal-close-btn" onClick={closeCompensation}>
+                ✕
+              </button>
+            </div>
+
+            <div className="modal-body">
+              {!compInfo ? (
+                <div style={{ color: 'var(--text-muted)' }}>查詢中…</div>
+              ) : (
+                <>
+                  <div style={{ fontSize: '13px' }}>
+                    使用者 <strong>{compOrder.userName}</strong> 的預約時段已開始 <strong>{compInfo.lostMinutes}</strong> 分鐘，
+                    但櫃位被前一位使用者佔用，無法開櫃。補償不另外收費，處理後會通知使用者。
+                  </div>
+
+                  <div className="modal-field">
+                    <label>補償延長時間 (分鐘)</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <input
+                        type="number"
+                        min="0"
+                        max="240"
+                        value={compMinutes}
+                        onChange={(e) => setCompMinutes(e.target.value)}
+                        style={{ maxWidth: '110px' }}
+                      />
+                      <button
+                        type="button"
+                        className="btn-secondary-admin"
+                        style={{ padding: '4px 10px', fontSize: '12px' }}
+                        disabled={compBusy}
+                        onClick={() => loadCompensation(compOrder.orderNo, Number(compMinutes) || 0)}
+                      >
+                        重新檢查
+                      </button>
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        新結束時間：{compInfo.newEnd}（原 {compOrder.endTime}）
+                      </span>
+                    </div>
+                  </div>
+
+                  <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', opacity: compInfo.canExtend ? 1 : 0.55 }}>
+                    <input
+                      type="radio"
+                      name="comp-mode"
+                      checked={compMode === 'extend'}
+                      disabled={!compInfo.canExtend}
+                      onChange={() => setCompMode('extend')}
+                    />
+                    <span>
+                      <strong>延長原櫃位的租期</strong>（這格後面沒有人預約時才可以）
+                      {!compInfo.canExtend && (
+                        <div style={{ fontSize: '12px', color: '#dc3545' }}>{compInfo.extendProblem}</div>
+                      )}
+                    </span>
+                  </label>
+
+                  <label style={{ display: 'flex', gap: '8px', alignItems: 'flex-start',
+                                  opacity: compInfo.candidates.length ? 1 : 0.55 }}>
+                    <input
+                      type="radio"
+                      name="comp-mode"
+                      checked={compMode === 'move'}
+                      disabled={!compInfo.candidates.length}
+                      onChange={() => setCompMode('move')}
+                    />
+                    <span>
+                      <strong>換到同站同尺寸的空櫃位</strong>（可一起延長上面設定的時間，0 分鐘就只換櫃位）
+                      {compInfo.candidates.length ? (
+                        <div style={{ marginTop: '6px' }}>
+                          <select
+                            className="admin-select"
+                            value={compLocker}
+                            disabled={compMode !== 'move'}
+                            onChange={(e) => setCompLocker(e.target.value)}
+                          >
+                            {compInfo.candidates.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.code}（{c.zone}）
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: '12px', color: '#dc3545' }}>目前沒有空櫃位可換</div>
+                      )}
+                    </span>
+                  </label>
+                </>
+              )}
+            </div>
+
+            <div className="modal-footer">
+              <button className="btn-secondary-admin" onClick={closeCompensation} disabled={compBusy}>
+                取消
+              </button>
+              <button
+                className="btn-warning-admin"
+                onClick={handleCompensate}
+                disabled={compBusy || !compInfo || (!compInfo.canExtend && !compInfo.candidates.length)}
+              >
+                {compBusy ? '處理中...' : '確認處理並通知使用者'}
               </button>
             </div>
           </div>

@@ -16,12 +16,21 @@ import {
 } from 'recharts'
 
 // 操作紀錄（admin_logs）的動作名稱
+// 分鐘 → 「X 小時 Y 分」或「Y 分鐘」
+const fmtDuration = (min) => {
+  const m = Math.max(0, Math.floor(min || 0))
+  return m < 60 ? `${m} 分鐘` : `${Math.floor(m / 60)} 小時 ${m % 60} 分`
+}
+
 const ACTION_TEXT = {
   locker_maintenance_on: '設為維修中',
   locker_maintenance_off: '解除維修',
   locker_emergency_unlock: '緊急開櫃',
   storage_move: '移出保管',
   storage_claim: '保管品領回結案',
+  locker_maintenance_cancel: '維修取消預約並通知使用者',
+  order_compensate: '補償調整租期／櫃位',
+  notify_send: '發送通知給使用者',
   order_cancel: '取消訂單',
   user_role: '變更會員權限',
   user_status: '變更會員狀態',
@@ -71,7 +80,6 @@ export default function DashboardTab({
   const [selectedDate, setSelectedDate] = useState(todayString)
   const [selectedMonth, setSelectedMonth] = useState(currentMonthString)
   const [monthlyTab, setMonthlyTab] = useState('service') // 'service' | 'orders' | 'revenue'
-  const threshold = settings?.autoMoveThresholdHours ?? 24
 
   // 篩選站點資料（若有選定特定站點）
   const activeLockers = selectedStation && selectedStation !== 'all'
@@ -255,7 +263,7 @@ const monthStats = useMemo(() => {
       key: `alert-${l.id}`,
       color: '#dc3545',
       at: l.endTime,
-      title: `${l.stationName} ${l.zone} ${l.code} 寄放已 ${l.storedHours} 小時未取`,
+      title: `${l.stationName} ${l.zone} ${l.code} 已寄放 ${fmtDuration(l.storedMinutes)}、逾期 ${fmtDuration(l.overdueMinutes)} 未取`,
       sub: `租用人：${l.currentUser || '未知'}，已符合移出保管資格。`,
     }))
 
@@ -330,10 +338,10 @@ const monthStats = useMemo(() => {
         >
           <div>
             <strong style={{ color: '#dc3545', fontSize: '14px', display: 'block' }}>
-              捷運法規注意：目前有 {movableCount} 格置物櫃寄放超過 {threshold} 小時未取件
+              捷運法規注意：目前有 {movableCount} 格置物櫃已逾期未取件
             </strong>
             <p style={{ margin: '2px 0 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-              依臺北捷運置物櫃規章，存放逾 {threshold} 小時未取件者，管理單位應會同站務員將物品移出保管並登記封條。
+              依臺北捷運置物櫃規章，租期已過仍未取件者，管理單位應會同站務員將物品移出保管並登記封條。
             </p>
           </div>
           <button
@@ -1034,7 +1042,7 @@ const monthStats = useMemo(() => {
             <strong style={{ color: '#7da6c3' }}>臺北捷運置物櫃營運規範備忘：</strong>
             <ul style={{ paddingLeft: '18px', margin: '4px 0 0 0' }}>
               <li>單次預約最長 {settings?.maxBookingHours} 小時；逾期未滿 1 小時以 1 小時計費。</li>
-              <li>存放逾 {threshold} 小時未取，管理單位應會同會勘開櫃將物品移出保管。</li>
+              <li>租期已過仍未取，管理單位應會同會勘開櫃將物品移出保管。</li>
               <li>移出保管之物品自移出日起逾 {settings?.maxStorageDays} 日未領回者，依法公告銷毀或拍賣。</li>
             </ul>
           </div>

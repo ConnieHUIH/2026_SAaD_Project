@@ -257,8 +257,8 @@ CREATE TABLE IF NOT EXISTS locker_operations (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     reservation_id  INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
 
-    -- deposit = 寄物；pickup = 取件
-    action          TEXT NOT NULL CHECK (action IN ('deposit', 'pickup')),
+    -- deposit = 寄物；pickup = 取件；staff_open = 站務強制開櫃（只開關櫃門，不改訂單狀態）
+    action          TEXT NOT NULL CHECK (action IN ('deposit', 'pickup', 'staff_open')),
 
     -- open = 櫃門尚未關閉；closed = 已完成關櫃
     status          TEXT NOT NULL DEFAULT 'open'
@@ -288,14 +288,19 @@ CREATE INDEX IF NOT EXISTS idx_locker_operations_reservation
 CREATE TABLE IF NOT EXISTS notifications (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    reservation_id  INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+    reservation_id  INTEGER REFERENCES reservations(id) ON DELETE CASCADE,
     type            TEXT NOT NULL
-                    CHECK (type IN ('created', 'before_start', 'charged', 'before_end', 'overdue')),
+                    CHECK (type IN ('created', 'before_start', 'charged', 'before_end', 'overdue',
+                                    'ops', 'storage', 'change', 'other')),
     title           TEXT NOT NULL,
     body            TEXT NOT NULL,
     created_at      TEXT NOT NULL,
-    read_at         TEXT,
-    UNIQUE (reservation_id, type)
+    read_at         TEXT
 );
+
+-- 系統自動產生的 5 種通知：同一筆訂單同一種只會有一則；管理者手動發的、維修取消通知（ops 等）不受限制
+CREATE UNIQUE INDEX IF NOT EXISTS uq_notifications_auto
+    ON notifications (reservation_id, type)
+    WHERE type IN ('created', 'before_start', 'charged', 'before_end', 'overdue');
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id, created_at);
