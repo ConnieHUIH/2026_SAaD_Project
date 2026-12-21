@@ -19,6 +19,8 @@ SETTINGS = {
     "auto_move_threshold_hours": (24, 1, 168, "寄物超過幾小時可以移出保管"),
     "free_cancellation_minutes": (30, 0, 60, "免費取消緩衝時間（分鐘）"),                  # 目前只記錄，系統還沒有退款流程
     "warning_notice_hours_before_storage": (2, 1, 12, "移出保管前提前通知（小時）"),       # 目前只記錄，系統還沒有發簡訊
+    "notify_before_start_minutes": (30, 5, 180, "租借開始前提醒（分鐘）"),                # 通知中心：快開始的提醒（notifications.py 使用）
+    "notify_before_end_minutes": (10, 5, 180, "租借結束前提醒（分鐘）"),                  # 通知中心：快結束的提醒
 }
 PRICE_RANGE = (0, 1000)   # 每小時價格（元）
 

@@ -119,6 +119,7 @@ export default function HardwareDemo() {
   if (hiddenHere || !activeOperation) return null
 
   const isDeposit = activeOperation.action === 'deposit'
+  const isStaff = activeOperation.action === 'staff_open' // 站務強制開櫃
 
   return (
     <div className="hw-backdrop">
@@ -126,9 +127,9 @@ export default function HardwareDemo() {
         {/* X:離開視窗,但不代表關櫃 */}
         <button className="hw-x" onClick={handleDismiss} aria-label="關閉視窗" disabled={isClosing}>×</button>
 
-        <span className="hw-badge">{isDeposit ? '寄物' : '取件'}</span>
+        <span className="hw-badge">{isStaff ? '站務開櫃' : isDeposit ? '寄物' : '取件'}</span>
         <h2 id="hardware-demo-title" className="hw-title">
-          {isDeposit ? '置物櫃寄物操作' : '置物櫃取件操作'}
+          {isStaff ? '站務人員遠端開櫃' : isDeposit ? '置物櫃寄物操作' : '置物櫃取件操作'}
         </h2>
         <p className="hw-place">
           {activeOperation.stationName} · {activeOperation.zoneName} · {activeOperation.lockerCode}
@@ -144,9 +145,11 @@ export default function HardwareDemo() {
         </div>
 
         <p className="hw-desc">
-          {isDeposit
-            ? '請將物品放入置物櫃，確認物品放妥後，按下方按鈕模擬關閉櫃門。'
-            : '請取出置物櫃內的所有物品，確認取件完成後，按下方按鈕模擬關閉櫃門。'}
+          {isStaff
+            ? '站務人員已遠端開啟這格置物櫃（例如巡檢或處理逾期物品），完成後請按下方按鈕模擬關閉櫃門。'
+            : isDeposit
+              ? '請將物品放入置物櫃，確認物品放妥後，按下方按鈕模擬關閉櫃門。'
+              : '請取出置物櫃內的所有物品，確認取件完成後，按下方按鈕模擬關閉櫃門。'}
         </p>
 
         {error && <p className="hw-error">{error}</p>}

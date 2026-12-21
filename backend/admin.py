@@ -22,8 +22,10 @@ from fastapi import APIRouter, Body, Header, HTTPException, Query
 from pydantic import BaseModel
 
 from auth import require_admin, user_status
-from reservations import effective_status, run_read, run_write
-from rules import STATUS_TEXT, calculate_amount, fmt, parse, pickup_deadline
+from availability import LOCKER_BLOCKED_SQL
+from notifications import SERVICE_PHONE, add_notice
+from reservations import DETAIL_BASE_SQL, effective_status, run_read, run_write
+from rules import STATUS_TEXT, calculate_amount, fmt, in_service_hours, parse, pickup_deadline
 from settings import PRICE_RANGE, check_value, get_prices, get_settings, save_settings
 
 router = APIRouter(prefix="/api/admin", tags=["管理者後台"])
@@ -55,6 +57,12 @@ class ClaimBody(BaseModel):
     remark: str
 
 
+class CompensateBody(BaseModel):
+    mode: str                       # 'extend' 延長原櫃位的租期 | 'move' 換到別的空櫃位
+    extendMinutes: int = 0          # 要延長幾分鐘（換櫃位時可以是 0）
+    lockerId: Optional[int] = None  # mode = move 時，要換去哪一格
+
+
 class UserPatchBody(BaseModel):
     role: Optional[str] = None     # 'admin' | 'user'
     status: Optional[str] = None   # 'active' | 'suspended'
@@ -71,6 +79,10 @@ def short(text):
 
 def whole_hours(start, end):
     return max(0, int((end - start).total_seconds() // 3600))
+
+
+def whole_minutes(start, end):
+    return max(0, int((end - start).total_seconds() // 60))
 
 
 def storage_days(moved_at, until):
@@ -127,15 +139,14 @@ def locker_rows(conn, now, settings):
             current[r["locker_id"]] = r
     notes = {row["target"]: row["detail"] for row in conn.execute(
         "SELECT target, detail FROM admin_logs WHERE action = 'locker_maintenance_on' ORDER BY id")}
-    threshold = settings["auto_move_threshold_hours"]
-
     lockers = []
     for l in conn.execute(LOCKERS_SQL):
         item = {
             "id": l["id"], "stationId": l["station_id"], "stationName": l["station_name"],
             "zone": l["zone_name"], "code": l["code"], "size": l["size"], "status": "available",
             "currentUser": None, "userPhone": None, "orderNo": None, "startTime": None, "endTime": None,
-            "overdueHours": 0, "storedHours": 0, "canMoveToStorage": False, "note": None,
+            "overdueHours": 0, "overdueMinutes": 0, "storedHours": 0, "storedMinutes": 0,
+            "canMoveToStorage": False, "note": None,
         }
         r = current.get(l["id"])
         if r is not None:
@@ -143,12 +154,14 @@ def locker_rows(conn, now, settings):
             item.update(currentUser=r["user_name"], userPhone=r["user_phone"], orderNo=r["order_no"],
                         startTime=short(r["start_time"]), endTime=short(r["end_time"]))
             if r["status"] == "in_use":
-                stored = whole_hours(parse(r["deposited_at"] or r["start_time"]), now)
-                item["storedHours"] = stored
+                deposited = parse(r["deposited_at"] or r["start_time"])
+                item["storedHours"] = whole_hours(deposited, now)
+                item["storedMinutes"] = whole_minutes(deposited, now)
                 deadline = pickup_deadline(end)
                 if now > deadline:
+                    # 租期已過、東西還在櫃子裡：就可以移出保管（不用再等寄放滿 24 小時）
                     item.update(status="overdue", overdueHours=whole_hours(deadline, now),
-                                canMoveToStorage=stored >= threshold)
+                                overdueMinutes=whole_minutes(deadline, now), canMoveToStorage=True)
                 else:
                     item["status"] = "in_use"
             else:
@@ -178,7 +191,13 @@ def fetch_locker(conn, locker_id):
 
 @router.post("/lockers/{locker_id}/maintenance")
 def set_maintenance(locker_id: int, body: MaintenanceBody, authorization: Optional[str] = Header(None)):
-    """設為維修中（暫停預約）或解除維修。回傳之後還有幾筆已付款的預約會受影響，提醒站務聯絡旅客。"""
+    """
+    設為維修中（暫停預約）或解除維修。
+
+    設為維修中時：這格所有「還沒用到」的預約（待付款、已付款）會一律取消，櫃位立刻不能租，
+    而且每位受影響的使用者都會在通知中心收到取消通知；正在付款的人再按付款也會被擋下。
+    已經放了東西（使用中）的訂單不能取消，只回傳筆數，提醒站務處理。
+    """
     def work(conn, now):
         admin = require_admin(conn, authorization)
         locker = fetch_locker(conn, locker_id)
@@ -187,24 +206,73 @@ def set_maintenance(locker_id: int, body: MaintenanceBody, authorization: Option
                      ("maintenance" if body.maintenance else "active", locker_id))
         log(conn, admin, now, "locker_maintenance_on" if body.maintenance else "locker_maintenance_off",
             f"locker:{locker_id}", note if body.maintenance else "")
-        affected = conn.execute("""
-            SELECT COUNT(*) FROM reservations
-            WHERE locker_id = ? AND status = 'paid' AND end_time > ?""", (locker_id, fmt(now))).fetchone()[0]
-        return {"ok": True, "code": locker["code"], "maintenance": body.maintenance,
-                "affectedPaidOrders": affected if body.maintenance else 0}
+        if not body.maintenance:
+            return {"ok": True, "code": locker["code"], "maintenance": False,
+                    "cancelledOrders": 0, "inUseOrders": 0}
+
+        affected = conn.execute(
+            DETAIL_BASE_SQL +
+            """WHERE r.locker_id = ?
+                 AND ((r.status = 'pending_payment' AND r.hold_expires_at > ?)
+                   OR (r.status = 'paid' AND r.end_time > ?))""",
+            (locker_id, fmt(now), fmt(now))).fetchall()
+        for r in affected:
+            conn.execute("UPDATE reservations SET status = 'cancelled' WHERE id = ?", (r["id"],))
+            user_name = conn.execute("SELECT name FROM users WHERE id = ?", (r["user_id"],)).fetchone()["name"]
+            paid = r["status"] == "paid"
+            add_notice(
+                conn, r["user_id"], r["id"], "change", now=now,
+                title="[預約變動] 您的櫃位預約已取消（櫃位維修）",
+                body=(f"{user_name} 您好，您預約的置物櫃（訂單編號 {r['order_no']}，{r['station_name']}{r['locker_code']}，"
+                      f"{r['start_time'][:16].replace('-', '/')} ～ {r['end_time'][:16].replace('-', '/')}）"
+                      f"因設備維修，已由站務人員取消。原因：{note}。"
+                      + (f"您已付款的款項請洽捷運站客服專線（{SERVICE_PHONE}）辦理退費，" if paid else "您尚未付款，不需要付款，")
+                      + "歡迎重新預約其他櫃位，造成不便敬請見諒。"))
+        in_use = conn.execute("SELECT COUNT(*) FROM reservations WHERE locker_id = ? AND status = 'in_use'",
+                              (locker_id,)).fetchone()[0]
+        if affected:
+            log(conn, admin, now, "locker_maintenance_cancel", f"locker:{locker_id}",
+                f"取消 {len(affected)} 筆預約並通知使用者：" + "、".join(r["order_no"] for r in affected))
+        return {"ok": True, "code": locker["code"], "maintenance": True,
+                "cancelledOrders": len(affected), "inUseOrders": in_use}
     return run_write(work)
 
 
 @router.post("/lockers/{locker_id}/emergency-unlock")
 def emergency_unlock(locker_id: int, body: EmergencyUnlockBody, authorization: Optional[str] = Header(None)):
-    """緊急開櫃：這個系統沒有接真的櫃子，所以只記錄在操作紀錄（原因、執行的站務人員）。"""
+    """
+    站務強制遠端開櫃。這個系統沒有接真的櫃子，所以用「櫃門操作」模擬：
+    - 這格現在有租用人（使用中，或預約時段已到的已付款訂單）→ 建立一筆「站務開櫃」操作，
+      使用者那邊（HardwareDemo）會跳出「櫃門開啟中」，按「關閉櫃門」才算關櫃；不會改訂單狀態、不計費
+    - 這格沒有租用人 → 只記錄在操作紀錄
+    不管哪種都會記錄原因、執行人員。
+    """
     def work(conn, now):
         admin = require_admin(conn, authorization)
         locker = fetch_locker(conn, locker_id)
         reason = clean(body.reason, "開櫃原因", 200)
         operator = clean(body.operatorName, "執行人員", 50)
-        log(conn, admin, now, "locker_emergency_unlock", f"locker:{locker_id}", f"{operator}：{reason}")
-        return {"ok": True, "code": locker["code"]}
+
+        r = conn.execute(
+            """SELECT r.id, r.order_no, u.name AS user_name FROM reservations r
+               JOIN users u ON u.id = r.user_id
+               WHERE r.locker_id = ?
+                 AND (r.status = 'in_use' OR (r.status = 'paid' AND r.start_time <= ? AND r.end_time > ?))
+               ORDER BY r.status = 'in_use' DESC, r.id DESC LIMIT 1""",
+            (locker_id, fmt(now), fmt(now))).fetchone()
+        opened = False
+        if r is not None:
+            already = conn.execute("SELECT 1 FROM locker_operations WHERE reservation_id = ? AND status = 'open'",
+                                   (r["id"],)).fetchone()
+            if already is None:
+                conn.execute(
+                    "INSERT INTO locker_operations (reservation_id, action, status, opened_at) "
+                    "VALUES (?, 'staff_open', 'open', ?)", (r["id"], fmt(now)))
+            opened = True
+        log(conn, admin, now, "locker_emergency_unlock", f"locker:{locker_id}",
+            f"{operator}：{reason}" + (f"（訂單 {r['order_no']}）" if r else "（無租用人）"))
+        return {"ok": True, "code": locker["code"], "opened": opened,
+                "userName": r["user_name"] if r else None, "orderNo": r["order_no"] if r else None}
     return run_write(work)
 
 
@@ -258,7 +326,7 @@ def list_storage(authorization: Optional[str] = Header(None)):
 @router.post("/lockers/{locker_id}/move-to-storage")
 def move_to_storage(locker_id: int, body: MoveToStorageBody, authorization: Optional[str] = Header(None)):
     """
-    逾期移出保管：寄物超過設定的時數（預設 24 小時）而且已過預約結束時間才可以。
+    逾期移出保管：已過預約結束時間（含 1 分鐘取件緩衝）、東西還在櫃子裡就可以。
     訂單改成 moved、記下到現在為止的逾時費，櫃位立即釋出；保管費從移出那天開始算。
     """
     def work(conn, now):
@@ -277,14 +345,10 @@ def move_to_storage(locker_id: int, body: MoveToStorageBody, authorization: Opti
         if r is None:
             raise HTTPException(status_code=409, detail="這格目前沒有寄放中的物品")
         end = parse(r["end_time"])
-        stored = whole_hours(parse(r["deposited_at"] or r["start_time"]), now)
-        threshold = settings["auto_move_threshold_hours"]
         deadline = pickup_deadline(end)
+        # 租期（含 1 分鐘取件緩衝）已過、東西還在櫃子裡，就可以移出保管，不用等寄放滿 24 小時
         if now <= deadline:
             raise HTTPException(status_code=409, detail="還在預約時段內，不能移出保管")
-        if stored < threshold:
-            raise HTTPException(status_code=409,
-                                detail=f"寄物未滿 {threshold} 小時（目前 {stored} 小時），還不能移出保管")
 
         prefix = f"MRT-STG-{now:%Y%m%d}-"
         seq = conn.execute("SELECT COUNT(*) FROM storage_items WHERE storage_no LIKE ?", (prefix + "%",)).fetchone()[0]
@@ -299,6 +363,18 @@ def move_to_storage(locker_id: int, body: MoveToStorageBody, authorization: Opti
              overdue_fee, settings["storage_fee_per_day"], settings["max_storage_days"]))
         conn.execute("UPDATE reservations SET status = 'moved', extra_amount = ? WHERE id = ?",
                      (overdue_fee, r["id"]))
+        # 通知租用人：物品已被移出保管（出現在通知中心，類別「寄物託管」）
+        info = conn.execute(DETAIL_BASE_SQL + "WHERE r.id = ?", (r["id"],)).fetchone()
+        owner = conn.execute("SELECT name FROM users WHERE id = ?", (r["user_id"],)).fetchone()["name"]
+        add_notice(
+            conn, r["user_id"], r["id"], "storage", now=now,
+            title="[寄物託管] 您的寄放物品因逾期未取，已移出置物櫃保管",
+            body=(f"{owner} 您好，您的訂單 {r['order_no']}（{info['station_name']}{info['locker_code']}）"
+                  f"已超過預約結束時間 {end:%Y/%m/%d %H:%M} 仍未取物，站務人員已於 {now:%Y/%m/%d %H:%M} "
+                  f"會同封存並移出置物櫃，改由車站保管（保管案號 {storage_no}，封條 {seal}）。"
+                  f"逾時費用 NT$ {overdue_fee}；移出後每日加收保管費 NT$ {settings['storage_fee_per_day']}，"
+                  f"最多保管 {settings['max_storage_days']} 天。"
+                  f"請盡快攜帶身分證件至車站服務台領回並結清費用，如有疑問請洽客服專線（{SERVICE_PHONE}）。"))
         log(conn, admin, now, "storage_move", f"order:{r['order_no']}",
             f"{storage_no}，封條 {seal}，會同 {inspector}，逾時費 NT$ {overdue_fee}")
         row = conn.execute(STORAGE_SQL + " WHERE si.storage_no = ?", (storage_no,)).fetchone()
@@ -346,7 +422,7 @@ LEFT JOIN storage_items si ON si.reservation_id = r.id
 """
 
 
-def order_view(row, now):
+def order_view(row, now, jammed_lockers=()):
     status = effective_status(row, now)
     end = parse(row["end_time"])
     deadline = pickup_deadline(end)
@@ -365,6 +441,9 @@ def order_view(row, now):
         "depositedAt": short(row["deposited_at"]), "pickedUpAt": short(row["picked_up_at"]),
         "createdAt": short(row["created_at"]),
         "isOverdue": overdue, "overdueHours": whole_hours(deadline, now) if overdue else 0,
+        # 這筆已付款訂單的時段已經開始，但櫃子被上一位逾時沒取物的人佔著 → 站務可以延長租期或換櫃位
+        "blockedByPrevious": (row["status"] == "paid" and parse(row["start_time"]) <= now < parse(row["end_time"])
+                              and row["locker_id"] in jammed_lockers),
         "note": note,
     }
 
@@ -380,8 +459,135 @@ def list_orders(days: int = Query(30, ge=1, le=365, description="最近幾天建
             WHERE r.created_at >= ? OR r.status IN ('pending_payment', 'paid', 'in_use')
             ORDER BY r.created_at DESC, r.id DESC LIMIT ?""",
             (fmt(now - timedelta(days=days)), MAX_ORDERS)).fetchall()
-        return [order_view(r, now) for r in rows]
+        # 上一位逾時沒取物（使用中、已超過結束時間）而卡住的櫃位
+        jammed = {r["locker_id"] for r in conn.execute(
+            "SELECT locker_id FROM reservations WHERE status = 'in_use' AND end_time <= ?", (fmt(now),))}
+        return [order_view(r, now, jammed) for r in rows]
     return run_read(work)
+
+
+# -------------------------------------------------------------
+# 櫃位被前一位佔用：延長租期 / 換櫃位
+# -------------------------------------------------------------
+
+MAX_EXTEND_MINUTES = 240   # 一次最多補償延長 4 小時
+
+
+def compensation_context(conn, order_no, now):
+    """查出要補償的訂單；不是「已付款、時段已開始、櫃子被前一位佔著」就回 409。"""
+    row = conn.execute(DETAIL_BASE_SQL + "WHERE r.order_no = ?", (order_no,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="找不到這筆訂單")
+    start, end = parse(row["start_time"]), parse(row["end_time"])
+    jammed = conn.execute(
+        "SELECT 1 FROM reservations WHERE locker_id = ? AND id != ? AND status = 'in_use' AND end_time <= ?",
+        (row["locker_id"], row["id"], fmt(now))).fetchone()
+    if row["status"] != "paid" or not (start <= now < end) or not jammed:
+        raise HTTPException(status_code=409, detail="這筆訂單目前沒有被前一位使用者佔用櫃位的情況")
+    return row, start, end
+
+
+def extend_problem(conn, row, end, new_end, now):
+    """延長原櫃位的租期：後面有人預約、或超出營運時間就不行，回傳原因（可以延長就回 None）。"""
+    station = conn.execute(
+        """SELECT s.service_start, s.service_end FROM lockers l
+           JOIN zones z ON z.id = l.zone_id JOIN stations s ON s.id = z.station_id
+           WHERE l.id = ?""", (row["locker_id"],)).fetchone()
+    if not in_service_hours(new_end, station["service_start"], station["service_end"], is_end=True):
+        return f"延長後的結束時間 {new_end:%H:%M} 超出站點營運時間 {station['service_start']}–{station['service_end']}"
+    later = conn.execute(
+        """SELECT order_no, start_time FROM reservations
+           WHERE locker_id = ? AND id != ?
+             AND (status IN ('paid', 'in_use') OR (status = 'pending_payment' AND hold_expires_at > ?))
+             AND start_time < ? AND end_time > ?
+           ORDER BY start_time LIMIT 1""",
+        (row["locker_id"], row["id"], fmt(now), fmt(new_end), fmt(end))).fetchone()
+    if later:
+        return f"這格後面已有人預約（{later['start_time'][11:16]} 起），不能延長，請改換櫃位"
+    return None
+
+
+@router.get("/orders/{order_no}/compensation")
+def get_compensation(order_no: str, minutes: int = Query(0, ge=0, le=MAX_EXTEND_MINUTES),
+                     authorization: Optional[str] = Header(None)):
+    """
+    被前一位佔用的訂單：回傳已損失幾分鐘、能不能延長原櫃位、可以換去哪些空櫃位。
+    minutes = 打算補償延長幾分鐘（0 = 用建議值：已損失的時間，以 10 分鐘進位）。
+    """
+    def work(conn, now):
+        require_admin(conn, authorization)
+        row, start, end = compensation_context(conn, order_no, now)
+        lost = whole_minutes(start, now)
+        suggested = max(10, -(-lost // 10) * 10)
+        minutes_ = min(minutes or suggested, MAX_EXTEND_MINUTES)
+        new_end = end + timedelta(minutes=minutes_)
+        problem = extend_problem(conn, row, end, new_end, now)
+        rows = conn.execute(
+            f"""SELECT l.id, l.code, z.name AS zone_name FROM lockers l
+                JOIN zones z ON z.id = l.zone_id
+                WHERE z.station_id = :station AND l.size = :size AND l.id != :self
+                  AND NOT {LOCKER_BLOCKED_SQL}
+                ORDER BY z.sort_order, l.code""",
+            {"station": row["station_id"], "size": row["size"], "self": row["locker_id"],
+             "start": fmt(now), "end": fmt(new_end), "now": fmt(now)}).fetchall()
+        return {"orderNo": order_no, "lostMinutes": lost, "minutes": minutes_,
+                "newEnd": fmt(new_end)[:16], "canExtend": problem is None, "extendProblem": problem,
+                "candidates": [{"id": c["id"], "code": c["code"], "zone": c["zone_name"]} for c in rows[:40]]}
+    return run_read(work)
+
+
+@router.post("/orders/{order_no}/compensate")
+def compensate_order(order_no: str, body: CompensateBody, authorization: Optional[str] = Header(None)):
+    """
+    補償被前一位佔用的使用者（不另外收費，通知中心會通知對方）：
+    - mode = extend：延長原櫃位的租期（後面沒人預約才可以）
+    - mode = move：換到同站同尺寸的空櫃位，並可以一起延長租期
+    """
+    if body.mode not in ("extend", "move"):
+        raise HTTPException(status_code=400, detail="請選擇延長租期或更換櫃位")
+    if not (0 <= body.extendMinutes <= MAX_EXTEND_MINUTES) or (body.mode == "extend" and body.extendMinutes < 1):
+        raise HTTPException(status_code=400, detail=f"延長時間要是 1～{MAX_EXTEND_MINUTES} 分鐘")
+
+    def work(conn, now):
+        admin = require_admin(conn, authorization)
+        row, start, end = compensation_context(conn, order_no, now)
+        new_end = end + timedelta(minutes=body.extendMinutes)
+        user_name = conn.execute("SELECT name FROM users WHERE id = ?", (row["user_id"],)).fetchone()["name"]
+        where = f"{row['station_name']}{row['locker_code']}"
+        if body.mode == "extend":
+            problem = extend_problem(conn, row, end, new_end, now)
+            if problem:
+                raise HTTPException(status_code=409, detail=problem)
+            conn.execute("UPDATE reservations SET end_time = ? WHERE id = ?", (fmt(new_end), row["id"]))
+            detail = f"延長租期 {body.extendMinutes} 分鐘（{end:%H:%M} → {new_end:%H:%M}）"
+            text = (f"因為前一位使用者逾時尚未取出物品，您的租用時間受到影響，站務人員已將您的租期延長 {body.extendMinutes} 分鐘，"
+                    f"新的結束時間是 {new_end:%Y/%m/%d %H:%M}（不另外收費）。前一位取出物品後即可開櫃，"
+                    f"若仍無法使用請洽站務人員或客服專線（{SERVICE_PHONE}）。")
+        else:
+            target = conn.execute(
+                """SELECT l.id, l.code, l.size, z.station_id FROM lockers l
+                   JOIN zones z ON z.id = l.zone_id WHERE l.id = ?""", (body.lockerId,)).fetchone() if body.lockerId else None
+            if target is None or target["station_id"] != row["station_id"] or target["size"] != row["size"]:
+                raise HTTPException(status_code=400, detail="請選擇同一站、同尺寸的空櫃位")
+            blocked = conn.execute(
+                f"SELECT {LOCKER_BLOCKED_SQL} AS blocked FROM lockers l WHERE l.id = :locker_id",
+                {"locker_id": target["id"], "start": fmt(now), "end": fmt(new_end), "now": fmt(now)}).fetchone()["blocked"]
+            if blocked:
+                raise HTTPException(status_code=409, detail="這格櫃位剛剛被預約或不能使用了，請重新選擇")
+            conn.execute("UPDATE reservations SET locker_id = ?, end_time = ? WHERE id = ?",
+                         (target["id"], fmt(new_end), row["id"]))
+            detail = f"換櫃位 {row['locker_code']} → {target['code']}" + (
+                f"，延長 {body.extendMinutes} 分鐘（{end:%H:%M} → {new_end:%H:%M}）" if body.extendMinutes else "")
+            text = (f"因為前一位使用者逾時尚未取出物品，站務人員已將您的櫃位由 {row['locker_code']} 更換為 {target['code']}"
+                    + (f"，並延長租期 {body.extendMinutes} 分鐘，新的結束時間是 {new_end:%Y/%m/%d %H:%M}（不另外收費）。"
+                       if body.extendMinutes else "（租期不變）。")
+                    + "開櫃密碼與 QR Code 不變，請改至新櫃位使用。")
+        add_notice(conn, row["user_id"], row["id"], "change", now=now,
+                   title="[預約變動] 您的櫃位租借已由站務調整",
+                   body=f"{user_name} 您好，您的訂單 {order_no}（{where}）：{text}")
+        log(conn, admin, now, "order_compensate", f"order:{order_no}", detail)
+        return {"ok": True, "orderNo": order_no, "detail": detail}
+    return run_write(work)
 
 
 @router.post("/orders/{order_no}/cancel")
@@ -503,6 +709,8 @@ SETTING_FIELDS = {
     "autoMoveThresholdHours": "auto_move_threshold_hours",
     "freeCancellationMinutes": "free_cancellation_minutes",
     "warningNoticeHoursBeforeStorage": "warning_notice_hours_before_storage",
+    "notifyBeforeStartMinutes": "notify_before_start_minutes",
+    "notifyBeforeEndMinutes": "notify_before_end_minutes",
 }
 PRICE_FIELDS = {"largePricePerHour": "large", "smallPricePerHour": "small"}
 

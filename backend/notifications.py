@@ -14,16 +14,18 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-from admin import log as admin_log
 from auth import require_admin, require_user
 from rules import fmt, parse, pickup_deadline, to_iso
 from reservations import DETAIL_BASE_SQL, run_read, run_write
+from settings import get_settings
 
 router = APIRouter(prefix="/api/notifications", tags=["通知中心"])
 
 SERVICE_PHONE = "02-1234-5678"       # 捷運站客服專線（示範用號碼，正式請換成真的）
-BEFORE_START = timedelta(minutes=30)  # 開始前幾分鐘提醒
-BEFORE_END = timedelta(minutes=10)    # 結束前幾分鐘提醒
+# 開始前／結束前幾分鐘提醒：管理者後台「系統設定」可以改（settings.py：notify_before_start_minutes、
+# notify_before_end_minutes），這裡只是讀不到設定時的預設值
+BEFORE_START = timedelta(minutes=30)
+BEFORE_END = timedelta(minutes=10)
 SKIP_OLDER_THAN = timedelta(days=1)   # 訂單結束超過這麼久就不再補發通知（避免一次湧出舊通知）
 MAX_LIST = 100
 
@@ -47,7 +49,7 @@ def _t(dt):
     return f"{dt:%Y/%m/%d %H:%M}"
 
 
-def build_message(kind, r, user_name):
+def build_message(kind, r, user_name, lead_start=BEFORE_START, lead_end=BEFORE_END):
     """依通知種類組出 (標題, 內文, 產生時間)。r = DETAIL_BASE_SQL 查出的一筆訂單。"""
     order = r["order_no"]
     place = f"{r['station_name']}{r['locker_code']}"
@@ -68,7 +70,7 @@ def build_message(kind, r, user_name):
             "[租借提醒] 您的櫃位租借預約時間即將開始，請留意您的租借時間",
             head + f"將在 {_t(start)} 開始，請記得在時間到時運用訂單中的 QR Code 或開櫃碼啟用您的置物櫃，"
             "謝謝您的配合。" + detail,
-            start - BEFORE_START,
+            max(start - lead_start, parse(r["paid_at"])),   # 提醒時間 = 開始前 N 分鐘（但不會早於付款成功）
         )
     if kind == "charged":
         return (
@@ -82,7 +84,7 @@ def build_message(kind, r, user_name):
         return (
             "[租借提醒] 您的櫃位租借預約時間即將結束，請留意您的租借時間",
             head + f"將在 {_t(end)} 結束，請記得準時將物品從置物櫃中取回，謝謝您的配合。" + detail,
-            end - BEFORE_END,
+            max(end - lead_end, parse(r["deposited_at"] or r["paid_at"])),
         )
     # overdue
     return (
@@ -95,17 +97,25 @@ def build_message(kind, r, user_name):
     )
 
 
-def due_kinds(r, now):
-    """這筆訂單「現在」應該要有哪幾種通知。"""
+def due_kinds(r, now, lead_start=BEFORE_START, lead_end=BEFORE_END):
+    """
+    這筆訂單「現在」應該要有哪幾種通知。
+
+    重點：只要「提醒時間點」已經到了就算（補發），不是只在那個時間窗口內才發。
+    以前只在窗口內才發，使用者那段時間沒開網頁（或太晚才付款）就永遠收不到。
+    補發的通知時間會記成當初該發的時間，排序不會亂。
+    """
     start, end = parse(r["start_time"]), parse(r["end_time"])
     status = r["status"]
     kinds = ["created"]                                   # 付款成功就有
-    if status == "paid" and start - BEFORE_START <= now < start:
-        kinds.append("before_start")                      # 還沒寄物、快到開始時間
+    # 快開始：提醒時間到了、預約還沒結束、而且使用者還沒寄物（寄物了就不用再提醒）
+    if status == "paid" and now >= start - lead_start and now < end:
+        kinds.append("before_start")
     if now >= start:
         kinds.append("charged")                           # 租借開始、扣款（已付款的訂單）
-    if status == "in_use" and end - BEFORE_END <= now < pickup_deadline(end):
-        kinds.append("before_end")                        # 使用中、快到結束還沒取物
+    # 快結束：使用中（東西還在櫃子裡），提醒時間到了還沒取物
+    if status == "in_use" and now >= end - lead_end:
+        kinds.append("before_end")
     if status == "in_use" and now >= pickup_deadline(end):
         kinds.append("overdue")                           # 逾時還沒取物
     return kinds
@@ -138,6 +148,9 @@ def list_notifications(authorization: Optional[str] = Header(None)):
     # 1. 只讀：算出有哪些通知該產生（沒有的話就不用拿寫入鎖，輪詢才不會拖慢下單）
     def find_due(conn, now):
         user = require_user(conn, authorization)
+        settings = get_settings(conn)                      # 提醒提前多久，由管理者後台設定
+        lead_start = timedelta(minutes=settings["notify_before_start_minutes"])
+        lead_end = timedelta(minutes=settings["notify_before_end_minutes"])
         rows = conn.execute(
             DETAIL_BASE_SQL +
             "WHERE r.user_id = ? AND r.paid_at IS NOT NULL "
@@ -148,9 +161,9 @@ def list_notifications(authorization: Optional[str] = Header(None)):
             "SELECT reservation_id, type FROM notifications WHERE user_id = ?", (user["id"],))}
         due = []
         for r in rows:
-            for kind in due_kinds(r, now):
+            for kind in due_kinds(r, now, lead_start, lead_end):
                 if (r["id"], kind) not in have:
-                    title, body, at = build_message(kind, r, user["name"])
+                    title, body, at = build_message(kind, r, user["name"], lead_start, lead_end)
                     due.append((user["id"], r["id"], kind, title, body, fmt(at)))
         return {"userId": user["id"], "due": due}
 
@@ -193,6 +206,14 @@ def mark_read(notification_id: int, authorization: Optional[str] = Header(None))
 # 管理者發送通知（後台「訂單管理」→ 信件）
 # -------------------------------------------------------------
 
+def add_notice(conn, user_id, reservation_id, kind, body, now, title=None):
+    """系統（不是人工）直接發一則通知給某位使用者，例如櫃位維修取消預約、管理者幫忙延長租期。"""
+    conn.execute(
+        "INSERT INTO notifications (user_id, reservation_id, type, title, body, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (user_id, reservation_id, kind, title or TYPE_LABEL[kind], body, fmt(now)))
+
+
 class AdminNoticeBody(BaseModel):
     orderNo: str      # 要通知哪一筆訂單的使用者
     category: str     # 'ops' 營運通知 | 'storage' 寄物託管 | 'change' 預約變動 | 'other' 其他
@@ -211,6 +232,7 @@ def admin_send(body: AdminNoticeBody, authorization: Optional[str] = Header(None
         raise HTTPException(status_code=400, detail=f"通知內容最多 {MAX_ADMIN_MESSAGE} 個字")
 
     def work(conn, now):
+        from admin import log as admin_log      # 放在函式裡：admin.py 也會 import 這個檔案，避免互相 import
         admin = require_admin(conn, authorization)
         r = conn.execute("SELECT id, user_id FROM reservations WHERE order_no = ?",
                          (body.orderNo,)).fetchone()

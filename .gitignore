@@ -224,3 +224,7 @@ dist
 .env
 .env.*
 *.log
+
+backend/locker.db
+backend/locker.db-wal
+backend/locker.db-shm

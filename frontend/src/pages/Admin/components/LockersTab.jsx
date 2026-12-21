@@ -20,10 +20,19 @@ export default function LockersTab({
   const [searchCode, setSearchCode] = useState('')
 
   // 模態視窗狀態
-  const [detailLocker, setDetailLocker] = useState(null)
+  // 詳細視窗只記櫃位 id，內容每次從最新的 lockers 找（以前存整包資料，後台自動更新時視窗不會跟著變）
+  const [detailId, setDetailId] = useState(null)
+  const detailLocker = lockers.find((l) => l.id === detailId) || null
+  const setDetailLocker = (locker) => setDetailId(locker ? locker.id : null)
   const [unlockModalLocker, setUnlockModalLocker] = useState(null)
-  const [unlockReason, setUnlockReason] = useState('站務人員巡檢協助開櫃')
+  const [unlockReason, setUnlockReason] = useState('站務人員例行巡檢開櫃')
   const [operatorName, setOperatorName] = useState('台北捷運站務員 #8812')
+
+  // 分鐘 → 「X 小時 Y 分」或「Y 分鐘」
+  const fmtDuration = (min) => {
+    const m = Math.max(0, Math.floor(min || 0))
+    return m < 60 ? `${m} 分鐘` : `${Math.floor(m / 60)} 小時 ${m % 60} 分`
+  }
 
   // 篩選邏輯
   const filteredLockers = lockers.filter((l) => {
@@ -63,8 +72,11 @@ export default function LockersTab({
   // 執行開櫃（後端記錄在操作紀錄；失敗時 AdminPage 會顯示錯誤訊息）
   const handleConfirmUnlock = async () => {
     if (!unlockModalLocker) return
-    if (await onEmergencyUnlock(unlockModalLocker.id, unlockReason, operatorName)) {
-      showToast(`已對置物櫃【${unlockModalLocker.code}】發送開櫃指令，並記錄在操作紀錄。`)
+    const result = await onEmergencyUnlock(unlockModalLocker.id, unlockReason, operatorName)
+    if (result) {
+      showToast(result.opened
+        ? `置物櫃【${unlockModalLocker.code}】已開櫃：租用人 ${result.userName} 的畫面會跳出「櫃門開啟中」，按下關閉櫃門後才算關櫃。`
+        : `置物櫃【${unlockModalLocker.code}】目前沒有租用人，已記錄在操作紀錄。`)
       setUnlockModalLocker(null)
       setDetailLocker(null)
     }
@@ -73,12 +85,16 @@ export default function LockersTab({
   // 切換維修
   const handleMaintenance = async (locker) => {
     const turningOn = locker.status !== 'maintenance'
+    if (turningOn && !window.confirm(
+      `將【${locker.code}】設為維修中後，這格所有「尚未使用」的預約（含正在付款的）都會被取消，並通知使用者。確定嗎？`)) return
     const result = await onToggleMaintenance(locker.id)
     if (!result) return
     if (turningOn) {
-      const affected = result.affectedPaidOrders || 0
+      const cancelled = result.cancelledOrders || 0
+      const inUse = result.inUseOrders || 0
       showToast(`置物櫃【${locker.code}】已設為維修中，暫停預約。` +
-        (affected ? `還有 ${affected} 筆已付款的預約，請聯絡旅客改櫃位。` : ''))
+        (cancelled ? `已取消 ${cancelled} 筆預約並通知使用者。` : '') +
+        (inUse ? `另有 ${inUse} 筆使用中（物品還在櫃內），請站務協助處理。` : ''))
     } else {
       showToast(`置物櫃【${locker.code}】已解除維修並開放預約！`)
     }
@@ -291,10 +307,8 @@ export default function LockersTab({
                   )}
                   {detailLocker.status === 'overdue' && (
                     <div style={{ color: '#dc3545', fontWeight: 600, marginTop: '4px' }}>
-                      已超過預約結束時間 {detailLocker.overdueHours} 小時（已寄放 {detailLocker.storedHours} 小時）。
-                      {detailLocker.canMoveToStorage
-                        ? '依北捷規章可以移出保管。'
-                        : `寄放滿 ${settings?.autoMoveThresholdHours} 小時後才能移出保管。`}
+                      已超過預約結束時間 {fmtDuration(detailLocker.overdueMinutes)}（已寄放 {fmtDuration(detailLocker.storedMinutes)}）。
+                      租期已過，可以移出保管。
                     </div>
                   )}
                 </div>
@@ -322,7 +336,10 @@ export default function LockersTab({
 
                   <button
                     className="btn-warning-admin"
-                    onClick={() => setUnlockModalLocker(detailLocker)}
+                    onClick={() => {
+                      setUnlockReason(detailLocker.status === 'overdue' ? '逾期未取物' : '站務人員例行巡檢開櫃')
+                      setUnlockModalLocker(detailLocker)
+                    }}
                   >
                     站務強制遠端開櫃
                   </button>
@@ -390,9 +407,9 @@ export default function LockersTab({
                   value={unlockReason}
                   onChange={(e) => setUnlockReason(e.target.value)}
                 >
+                  <option value="逾期未取物">逾期未取物</option>
                   <option value="站務人員例行巡檢開櫃">站務人員例行巡檢開櫃</option>
                   <option value="旅客遺失密碼/手機沒電現場求助">旅客遺失密碼/手機沒電現場求助</option>
-                  <option value="逾24小時未取會同移出保管處置">逾24小時未取會同移出保管處置</option>
                   <option value="鎖體機構感應異常或故障檢修">鎖體機構感應異常或故障檢修</option>
                   <option value="警消或公務單位依法會同檢查">警消或公務單位依法會同檢查</option>
                 </select>

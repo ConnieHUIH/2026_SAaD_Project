@@ -350,11 +350,7 @@ def get_open_locker_notifications(
                 "operationId": row["operation_id"],
                 "orderNo": row["order_no"],
                 "action": row["action"],
-                "actionLabel": (
-                    "寄物"
-                    if row["action"] == "deposit"
-                    else "取件"
-                ),
+                "actionLabel": {"deposit": "寄物", "pickup": "取件", "staff_open": "站務開櫃"}.get(row["action"], "開櫃"),
                 "lockerCode": row["locker_code"],
                 "zoneName": row["zone_name"],
                 "stationName": row["station_name"],
@@ -387,6 +383,10 @@ def pay_reservation(order_no: str, body: PayBody, authorization: Optional[str] =
         if row["status"] != "pending_payment":
             raise HTTPException(status_code=409,
                                 detail=f"這筆訂單目前是「{STATUS_TEXT[row['status']]}」，不能付款")
+        # 管理者在你付款前把這格設成維修中：不能再付款（設成維修時也會把待付款訂單取消，這裡是最後一道防線）
+        locker_status = conn.execute("SELECT status FROM lockers WHERE id = ?", (row["locker_id"],)).fetchone()
+        if locker_status is None or locker_status["status"] == "maintenance":
+            raise HTTPException(status_code=409, detail="這格櫃位剛進入維修，無法付款，請回上一頁重新選擇其他櫃位")
         method = conn.execute(
             "SELECT code FROM payment_methods WHERE code = ? AND enabled = 1", (body.paymentMethod,)
         ).fetchone()
@@ -457,6 +457,15 @@ def unlock_locker(order_no: str, body: UnlockBody):
                                     detail=f"還沒到預約時間，{start:%m/%d %H:%M} 起才能開櫃")
             if now >= end:
                 raise HTTPException(status_code=400, detail="預約時段已過，無法開櫃寄物")
+            # 同一格前一位使用者逾時沒取物（訂單還是使用中）：櫃子裡還有別人的東西，不能開櫃。
+            # 站務人員會在後台幫你延長租期，或換一格空櫃位
+            occupied = conn.execute(
+                "SELECT 1 FROM reservations WHERE locker_id = ? AND id != ? AND status = 'in_use'",
+                (row["locker_id"], row["id"])).fetchone()
+            if occupied:
+                raise HTTPException(status_code=409,
+                                    detail="這格櫃位上一位使用者還沒取出物品，暫時無法開櫃。"
+                                           "請洽站務人員，站務會為您延長租期或更換空櫃位。")
             action = "deposit"
             message = "櫃門已開啟，請放入物品並關上櫃門。"
         else:
@@ -572,6 +581,11 @@ def close_locker(
             message = "櫃門已關閉，取件完成。"
             if extra:
                 message += f"（逾時加收 NT$ {extra}）"
+        # -------------------------------------------------
+        # 站務強制開櫃：只是把門關上，不改訂單狀態、不計費
+        # -------------------------------------------------
+        elif action == "staff_open":
+            message = "櫃門已關閉。"
         # -------------------------------------------------
         # 更新櫃門操作紀錄
         # -------------------------------------------------

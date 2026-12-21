@@ -9,7 +9,7 @@ DB_PATH = Path(__file__).resolve().parent / "locker.db"
 # 資料表結構的版本：改了 schema.sql 上半部的資料表就把這個數字 +1，
 # 大家啟動後端時會自動偵測到版本不同、重建資料庫
 # （schema.sql 最下面「自動補上」那一段只是新增索引或資料表，不用改版本，見 schema.sql 說明）
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # 資料庫正在被別的請求寫入時，最多等幾秒再放棄（預設只等 5 秒，人多時會回 500）
 BUSY_TIMEOUT_SECONDS = 15
